@@ -14,7 +14,11 @@ scenarios = AEMF.scenarios;
 N_s = scenarios.N_scen;
 
 %% ── 1. 从情景中抽样生成8760h的风光与电价 ──────────────────────────────
-rng(2024 + year);   % 该年随机种子
+sd_act_ = 2024 + year;   % 该年随机种子
+if isfield(P,'act_seed_offset') && ~isempty(P.act_seed_offset) && P.act_seed_offset ~= 0
+    sd_act_ = sd_act_ + 7919 * P.act_seed_offset;   % 样本外检验: 另一组风光、电价与扰动实现(未设置时与原结果一致)
+end
+rng(sd_act_);
 
 % 每168h周抽样一次, 共52周构成8760h
 N_week = ceil(N_hour / 168);
@@ -60,6 +64,11 @@ end
 actual.cf_wind = max(0, min(0.85, actual.cf_wind .* (1 + 0.05*randn(size(actual.cf_wind)))));
 actual.cf_pv   = max(0, min(0.90, actual.cf_pv   .* (1 + 0.05*randn(size(actual.cf_pv)))));
 actual.price   = max(50, min(3000, actual.price .* (1 + 0.05*randn(size(actual.price)))));
+% 样本外检验: 以历史气象年的逐时风光出力替换(电价与随机数序列不变; 未设置时与原结果一致)
+if isfield(P,'act_weather') && isstruct(P.act_weather) && isfield(P.act_weather,'cf_wind')
+    actual.cf_wind = max(0, min(0.85, P.act_weather.cf_wind(1:N_hour, 1:NI)));
+    actual.cf_pv   = max(0, min(0.90, P.act_weather.cf_pv(1:N_hour, 1:NI)));
+end
 
 %% ── 2. 三模式切换 + 储能逐小时模拟 ─────────────────────────────────────
 actual.P_train = zeros(N_hour, NI);

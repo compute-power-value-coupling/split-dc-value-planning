@@ -44,6 +44,10 @@ if ~isempty(CMP_CASE) && isstruct(CMP_CASE)
     for k_ = 1:numel(fo_); P.(fo_{k_}) = CMP_CASE.(fo_{k_}); end
     fprintf('[对比组] %s\n', strjoin(fo_', ', '));
 end
+% 传统规划基准(robustness/benchmark_cases.m 设置; 未设置时与原结果完全一致): 规划模型不计跨域迁移与B类跨域服务
+if isfield(P,'plan_no_migration') && P.plan_no_migration
+    P.lp_mig_share = 0; P.lp_boff_share = 0;
+end
 hist_data = load_initial_history(P);
 P.season = build_season_factors(hist_data, P);   % 规划运行模型12个月代表周的季节因子
 growth_forecast = load_growth_forecast(P);
@@ -259,7 +263,7 @@ for year = start_year:P.N_year
         fprintf('  [对照] 西部利润 实际%.0f亿 / 规划%.0f亿 (不校准, 仅报告)\n', pw_a_/1e4, -ben_info.plan_Q_west/1e4);
     end
     % 迁移/跨域份额校准: 规划LP的迁移与B跨域上限取实际运行实现的份额(×1.2裕度, 平滑)
-    if ~isfield(P,'enable_calib') || P.enable_calib
+    if (~isfield(P,'enable_calib') || P.enable_calib) && ~(isfield(P,'plan_no_migration') && P.plan_no_migration)
         try
             Ce_ = sum(demand_y(3,:)) * 8760 / size(demand_y,2);
             if isfield(actual_y,'P_mig_run') && Ce_ > 0

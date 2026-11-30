@@ -3,6 +3,9 @@ function T = compare_cases()
 root = fileparts(mfilename('fullpath'));
 C = comparison_cases(); nm = [{'Proposed'}, fieldnames(C)'];
 dirs = [{fullfile(root,'simulation_output')}, fullfile(root, strcat('cmp_', fieldnames(C)'))];
+if exist(fullfile(root,'cmp_CP_conventional','summary.csv'),'file') == 2   % 传统规划基准 CP(robustness/benchmark_cases)
+    nm{end+1} = 'CP_conventional'; dirs{end+1} = fullfile(root,'cmp_CP_conventional');
+end
 hdr = {'累计NPV_亿','IRR','总投资_亿','总收益_亿','亏损资产缺口_亿','Y15训练_MW','Y15推理_MW','Y15绿电_MW', ...
        'B类SLA违约率均值','C类迁移率均值','弃风弃光率均值','绿电利用率均值','Benders平均gap'};
 T = nan(numel(nm), numel(hdr)); ok = false(1, numel(nm));

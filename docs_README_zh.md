@@ -1,145 +1,107 @@
-# 算电通信多网价值规划
+# Spatiotemporal value guides long-term multi-network co-planning of split training and inference data centres
 
-本项目为训练与推理数据中心、电力供给及通信网络的15年协同规划提供 MATLAB 实现，包含主方案、五组对比方案及结果绘图入口。
+版本 **1.1.0**。算电通信多网价值规划（SLA–SKU异质图网络流 · AFZ-VFS-FBR · VLM-WM），对应投稿至 *Nature Communications* 的同名论文。
 
-[English README](README.md) · [环境与准备](#环境与准备) · [从归档结果重绘](#从归档结果重绘) · [完整仿真](#运行完整仿真) · [脚本与输出](#脚本与输出索引) · [作者与单位](README.md#authors-and-correspondence) · [引用信息](CITATION.cff)
+- [GitHub 仓库](https://github.com/compute-power-value-coupling/split-dc-value-planning)
+- Software 预留 DOI：[10.5281/zenodo.23663942](https://doi.org/10.5281/zenodo.23663942)
+- Data 预留 DOI：[10.5281/zenodo.23663231](https://doi.org/10.5281/zenodo.23663231)
+- [结果包、目录与来源说明](docs/README_results.md)；[英文说明](README.md)
 
-## 从哪里开始
+本次归档整理未确认这两个记录的公开发布状态；预留 DOI 本身不代表数据已公开可下载。请使用随投稿提供的文件，或记录公开后的下载文件。
 
-| 目的 | 入口 | 所需材料 |
-|---|---|---|
-| 查看已有结果并重新绘图 | 下方“从归档结果重绘” | 结果包中的 CSV、MAT 检查点及辅助文件 |
-| 在既有规划上重新核算经济敏感性 | “经济敏感性后处理” | 六方案完整15年检查点 |
-| 重新生成规划与对比结果 | “运行完整仿真” | 源码、外部依赖与参数配置 |
+## 环境
 
-结果归档入口见论文的 Data availability 声明，代码引用信息见 `CITATION.cff`。三个方法模块为服务价值计量（SKU-AHGF）、资产价值归因与寿命递推（AFZ-VFS-FBR）和价值学习世界模型（VLM-WM）；下方保留方法与代码、图形内容的详细索引。
+- MATLAB R2024a；Optimization Toolbox、Deep Learning Toolbox、Statistics and Machine Learning Toolbox
+- Gurobi（含 MATLAB 接口）和 YALMIP 用于投资主问题，完整规划运行需要 Gurobi。
+- MATPOWER 用于默认 IEEE 118 节点网络约束和 N−1 筛查；缺少它会省略规划线路约束，不能视为相同模型的复现。
+- OOS 默认串行；指定 `workers` 启用并行评估时另需 Parallel Computing Toolbox。
 
-## 环境与准备
+按英文说明的 Installation 安装并配置依赖。本次归档整理没有进行 MATLAB 执行、模型运行、绘图重建或安装耗时测试，运行时间需在实际环境测量。
 
-- MATLAB R2024a；Optimization Toolbox、Deep Learning Toolbox、Statistics and Machine Learning Toolbox。
-- [YALMIP](https://yalmip.github.io/)：投资主问题建模。
-- [Gurobi](https://www.gurobi.com/) 10+ 及其 MATLAB 接口：默认投资主问题求解器。
-- [MATPOWER](https://matpower.org/) 7：IEEE 118节点数据、默认规划网络约束与事后 N−1 筛查。
+## 运行
 
-自行安装外部依赖、配置所需许可证，并按各工具说明将其 MATLAB 接口加入路径。将 MATLAB 当前文件夹切换到包含 `main_15year_simulation.m` 和 `init_parameters.m` 的代码根目录，再执行：
-
-```matlab
-addpath(genpath(pwd));
-```
-
-完整规划流程使用上述环境。无 Gurobi 时，只有运行 LP 子问题会切换到 `linprog`；投资主问题仍使用 Gurobi。从归档结果绘图不重新执行规划优化。
-
-## 从归档结果重绘
-
-### 1. 解压并摆放六个方案
-
-结果已按方案拆成六个可独立解压的 ZIP：
-
-| 方案 | 压缩包 | 方案目录 |
-|---|---|---|
-| 本文方法 | `split-dc-value-planning-results-proposed.zip` | `simulation_output/` |
-| S1 | `split-dc-value-planning-results-S1-AHGF.zip` | `cmp_S1_AHGF/` |
-| S2 | `split-dc-value-planning-results-S2-PO-VFS-FBR.zip` | `cmp_S2_PO_VFS_FBR/` |
-| S3 | `split-dc-value-planning-results-S3-AFZ-VFS-SHAP.zip` | `cmp_S3_AFZ_VFS_SHAP/` |
-| S4 | `split-dc-value-planning-results-S4-MRP.zip` | `cmp_S4_MRP/` |
-| S5 | `split-dc-value-planning-results-S5-WM.zip` | `cmp_S5_WM/` |
-
-每个 ZIP 内都有外层 `split-dc-value-planning-results/` 文件夹、一个方案目录和一份相同的原始结果 README。将表中的**六个方案目录**复制到代码根目录，使它们与 `plot_paper_figures.m` 同层；结果 README 保留在下载材料中。macOS 分别解压时可能给外层同名文件夹加数字后缀，取各自内部的方案目录即可。
-
-保留方案内部的全部文件及 `checkpoint/ckpt_latest.mat`。仅 CSV 不足以生成完整图集。主方案图使用本文方法结果；完整对比及敏感性分析使用六方案结果。已有旧版合并结果 ZIP 时，取其中相同的六个目录即可。
-
-绘图会在结果目录中写入或更新派生文件；请操作解压后的工作副本，并保留原始 ZIP。
-
-### 2. 执行绘图
-
-在代码根目录执行：
+在代码根目录运行。命令会写入结果；请保留 `archive_results/` 中的归档副本，并用单独工作副本开展新实验。完整规划可能替换其输出目录中的报告。
 
 ```matlab
-plot_paper_figures('simulation_output', false)
-plot_comparison_figures(pwd, false)
+main_15year_simulation            % 主结果(本文方法), 输出至 simulation_output/
+plot_paper_figures('simulation_output')   % 本文仿真图 N01–N10、N12–N13 + 国家地图仿真图 M1–M4, 自动弹出并保存(PNG 600dpi + PDF); 加参数 false 则只保存不弹出
+run_comparison                           % S1–S5 五组规划，写入各 cmp_*/ 目录
+plot_comparison_figures                   % 本文与五组单因素对比图 K01–K05 (读取已有结果, 无需重跑)
+cd sensitivity; run_sensitivity; cd ..    % 图6f：已有投资与运行结果的经济参数事后评估
+run_comparison({'CP_conventional'})       % 传统规划基准CP, 输出至 cmp_CP_conventional/
+addpath('robustness')
+run_oos_evaluation('replay')              % 默认检查 Proposed、CP、S4、S2 的运行层与累计NPV
+run_oos_evaluation('synthetic')           % 30个样本外未来(固定已实现投资, 不重新规划)
+run_oos_evaluation('weather')             % 10个历史气象年(先运行 import_ninja_weather)
+run_demand_moderate                       % 中速需求增长轨迹(重新规划本文方法、CP与S4)
 ```
 
-`false` 表示保存图文件而不弹出图窗。图文件写入 `simulation_output/paper_figs/`。输入缺失时，脚本可能跳过部分图，请查看 MATLAB 命令窗口中的提示。地图输入另见下方“数据与地图”。
+图中字号默认 14 磅, 版面随字号自动调整(utils/fit_figure_text.m); 第三个参数可指定字号, 如 `plot_paper_figures('simulation_output', true, 18)`。
 
-### 经济敏感性后处理
+本文方法续跑需在 `init_parameters.m` 中设置 `P.resume = true`，再运行 `main_15year_simulation`；只在 MATLAB 工作区赋值无效，因为主脚本会重新初始化 `P`。分阶段运行可在该文件中设置 `P.stop_after_year = 3`，续跑时改回 `[]`。需要保留同一输出目录的 `checkpoint/ckpt_latest.mat`；`run_comparison` 和 `run_demand_moderate` 内部已启用续跑。续跑时应保持代码、输入与参数一致；内部 build tag 不符时，代码会移走旧检查点并从第1年开始。代码逐年固定随机种子，但本次整理未运行测试来验证一次跑完与续跑的数值一致性。
 
-在可写的代码工作副本中，将六个方案目录放在代码根目录后执行：
-
-```matlab
-addpath('sensitivity');
-run_sensitivity
-```
-
-此入口读取完整15年检查点，保持规划方案和小时运行结果不变，重新核算经济参数扰动下的现金流、NPV及资产回收缺口，不重跑投资规划或8760小时运行。派生表格写入 `sens_expost/`，并自动生成 `simulation_output/paper_figs/S01_sensitivity_matrix.png` 和 `.pdf`。
-
-## 运行完整仿真
-
-使用单独的代码工作副本和空的结果目录，保留归档结果原件。完成环境准备后，在代码根目录执行：
-
-```matlab
-main_15year_simulation    % 本文方法，输出至 simulation_output/
-run_comparison            % 五组对比，输出至各 cmp_*/ 目录
-```
-
-默认参数见 [init_parameters.m](init_parameters.m)，对比方案设置见 [comparison_cases.m](comparison_cases.m)。结果生成后再使用前述绘图命令。
-
-## 脚本与输出索引
-
-下面使用代码中的输出编号；论文最终图号以投稿稿件为准。
-
-| 分析 | 入口 | 主要输入 | 输出 |
-|---|---|---|---|
-| 主方案与地图图形：N01–N10、N12–N13、M1–M4 | `plot_paper_figures.m` | 主方案检查点、辅助结果及地图数据 | `simulation_output/paper_figs/` |
-| 对比图：K01–K05 | `plot_comparison_figures.m` | 六方案的汇总表、资产回收表及检查点 | `simulation_output/paper_figs/`，另写 `simulation_output/comparison_yearly.csv` |
-| 经济敏感性：S01 | `sensitivity/run_sensitivity.m` | 六方案完整15年检查点 | `sens_expost/` 及 `simulation_output/paper_figs/` |
-
-主图脚本重绘时会刷新对应的 N/M 图文件；已手工编辑的图请另存后再重绘。下方图形内容表保留了各输出编号的详细解释。
-
-## 数据与地图
-
-- 电网采用 MATPOWER `case118` 的修改版；容量缩放参数 `P.ieee118_scale = 20` 及网络假设见参数文件与数据加载程序。
-- 风光出力、电价及3年初始历史由 `data_loader/load_initial_history.m` 使用固定随机种子生成。
-- 需求结构、价格和投资成本见 `init_parameters.m`，并对应论文补充表1和表2。
-- 通信骨干网时延见 `data_loader/load_comm_delay_matrix.m`。
-- 结果包内的原始 README 说明了 CSV、MAT 文件内容及单位。
-- 论文地图使用天地图标准地图，审图号 GS(2024)0650，本包未分发该底图。可从[天地图行政区划数据](https://cloudcenter.tianditu.gov.cn/administrativeDivision)获取省级 GeoJSON，保存为 `map_data/中国_省.geojson`；否则代码使用包内 Apache ECharts 简化轮廓作预览。来源与许可见 [map_data/README.md](map_data/README.md)。
-
-## 高级设置
-
-### 断点续跑和分阶段运行
-
-独立运行主程序时，在 `init_parameters.m` 内设置 `P.resume = true`，并保持其余参数不变。分阶段运行在同一文件设置 `P.stop_after_year`。只在 MATLAB 命令窗口赋值不会生效，因为主程序会重新初始化参数。`run_comparison` 已为对比方案启用续跑；逐年随机种子由代码中的参数设置控制。
-
-### 字体和版式
-
-图中字号默认14磅，版面由 `utils/fit_figure_text.m` 调整。第三个参数可指定字号，例如：
-
-```matlab
-plot_paper_figures('simulation_output', true, 18)
-```
-
-各输出编号的图形内容见下方详表。
-
-### 停用模块
-
-默认配置对应本研究的模型设置。`AEMF/BendersRLEnvironment.m` 等旧强化学习割模块默认关闭（`P.enable_RL_cut = false`）；旧启发式运行子问题在 `P.recourse_lp = false` 时启用。默认运行子问题采用 LP。
+OOS 逐样本输出 `summary.csv`、`asset_recovery.csv`，汇总为 `oos_results.csv`、`oos_stats.csv`；该入口不为 OOS 样本写出规划检查点。已完成样本会被复用，设置签名仅检查部分选项，不能认证历史结果或所有输入变化。更换配置或检查点时，应保留旧输出并在干净工作副本中运行，不要把历史 OOS 结果复制进当前运行目录 `oos/`。本代码包的 OOS 入口生成数值 CSV，未包含专用的图6g绘图脚本。
 
 ## 结构与方法对应
-| 目录/文件 | 方法模块 |
+
+| 目录/文件 | 论文对应 |
 |---|---|
-| `utils/task_ratio_at.m`, `utils/reach_*.m`, `DACS/solve_subproblem_lp_fast.m` | SLA–SKU驱动的异质图网络流、服务可达域（规划运行模型：12个月代表周×168h LP）|
-| `VAIC/solve_master_problem.m`, `benders/inner_benders_loop.m` | 年度规划主问题与Benders分解（精确对偶割、下界预热、选址枚举、近端信赖域）|
+| `utils/task_ratio_at.m`, `utils/reach_*.m`, `DACS/solve_subproblem_lp_fast.m` | 第2节 SLA–SKU驱动的异质图网络流、服务可达域（规划运行模型：12个月代表周×168h LP）|
+| `VAIC/solve_master_problem.m`, `benders/inner_benders_loop.m` | 第2.6/5节 年度规划主问题与Benders分解（精确对偶割、下界预热、选址枚举、近端信赖域）|
 | `utils/simulate_actual_operation.m` | 8760h实际运行层（数字孪生，用于检验与价值归因）|
-| `output_module/compute_asset_attribution.m`, `output_module/value_flow_stock_fbr.m`, `AEMF/wm_sample_generator.m` | AFZ-VFS-FBR：价值流、存量、协态、反事实边际 |
-| `AEMF/vlm_wm_rl.m`, `AEMF/wm_mlp_train.m`, `output_module/planning_mechanics_report.m` | VLM-WM：世界模型、critic、CEM推演、规划力学、候选检验 |
+| `output_module/compute_asset_attribution.m`, `output_module/value_flow_stock_fbr.m`, `AEMF/wm_sample_generator.m` | 第3节 AFZ-VFS-FBR：价值流、存量、协态、反事实边际 |
+| `AEMF/vlm_wm_rl.m`, `AEMF/wm_mlp_train.m`, `output_module/planning_mechanics_report.m` | 第4节 VLM-WM：世界模型、critic、CEM推演、规划力学、候选检验 |
+| `robustness/` | 补充说明7：传统规划基准、样本外未来、历史气象年与中速需求增长 |
 | `init_parameters.m` | 全部参数（含来源与假设注释）|
 
+## 数据
+
+Data 包由原六个方案包和四个新增包组成，代码 ZIP 不含这些结果。完整清单与来源见 [docs/README_results.md](docs/README_results.md)。
+
+| 压缩包 | 包内顶层目录 | 解压位置 |
+|---|---|---|
+| `split-dc-value-planning-results-proposed.zip` | `split-dc-value-planning-results/simulation_output/` | `archive_results/` |
+| `split-dc-value-planning-results-S1-AHGF.zip` | `split-dc-value-planning-results/cmp_S1_AHGF/` | `archive_results/` |
+| `split-dc-value-planning-results-S2-PO-VFS-FBR.zip` | `split-dc-value-planning-results/cmp_S2_PO_VFS_FBR/` | `archive_results/` |
+| `split-dc-value-planning-results-S3-AFZ-VFS-SHAP.zip` | `split-dc-value-planning-results/cmp_S3_AFZ_VFS_SHAP/` | `archive_results/` |
+| `split-dc-value-planning-results-S4-MRP.zip` | `split-dc-value-planning-results/cmp_S4_MRP/` | `archive_results/` |
+| `split-dc-value-planning-results-S5-WM.zip` | `split-dc-value-planning-results/cmp_S5_WM/` | `archive_results/` |
+| `cmp_CP_conventional.zip` | `cmp_CP_conventional/` | `archive_results/` |
+| `oos.zip` | `oos/` | `archive_results/` |
+| `sens_replan.zip` | `sens_replan/` | `archive_results/` |
+| `weather.zip` | `weather/raw/` | `robustness/` |
+
+各包在指定位置解压一次，避免多套一层 ZIP 文件名目录。重绘或 replay 时，只将所需的 `simulation_output/`、`cmp_*/` 从 `archive_results/` 复制到代码根目录。CP 发布包已采用当前目录名，其原始来件名为 `cmp_D1_conventional.zip`。
+
+历史 OOS 与温和需求结果保留原目录和 CSV 内部名称：
+
+| 历史标识 | 当前代码标识 | 论文标识 |
+|---|---|---|
+| `D1_conventional` | `CP_conventional` | CP |
+| `C1_myopic_dro` | `S4_MRP` | S4 |
+| `B1_power_value` | `S2_PO_VFS_FBR` | S2 |
+
+直接读取 `archive_results/oos/<mode>/` 下的汇总与逐样本 CSV，以及 `archive_results/sens_replan/` 下的原结果。当前运行及汇总脚本不会自动映射旧名；新 OOS 写入代码根目录 `oos/`，新温和需求运行写入 `sens_replan/demand_0p80_<当前标识>/`。请与 `archive_results/` 中的历史数据分开保留。
+
+`weather.zip` 单独解压到 `robustness/`，应得到 `robustness/weather/raw/` 中80个 CSV。运行 `addpath('robustness'); import_ninja_weather` 生成 `robustness/weather/weather_hist.mat`，并检查输出确实涵盖2014–2023全部十年；导入器会跳过文件不全的年份。气象检验采用十条不同历史起点的15年循环序列。下载来源和参数见英文说明的 Historical weather years。
+
+- 电网：IEEE 118节点（MATPOWER `case118`，负荷与机组×20）
+- 风光出力与电价：`data_loader/load_initial_history.m` 生成的3年合成小时序列（固定种子2024，季节与日内形状参数见文件）
+- 需求结构：按公开行业测算标定的三族份额（非AI/AI推理/AI训练），Y6之后为情景外推
+- 骨干网时延：`data_loader/load_comm_delay_matrix.m`
 
 ## 建模边界
+
 运行模型为线性（不含机组组合与整数任务调度）；电网约束在规划层以DC-PTDF软约束计入；实际运行层为规则型数字孪生，与规划模型逐年校准；线路额定值为推定值。
 
+## 遗留模块
 
-## 图形内容详表
+`AEMF/BendersRLEnvironment.m` 等旧强化学习割模块默认关闭（`P.enable_RL_cut=false`），不参与本文结果；`DACS/subproblem_DACS_*.m` 为旧启发式运行子问题（`P.recourse_lp=false` 时启用）。
+
+
+## 仿真图（一图一幅，读取已有结果，无需重跑规划）
+
+输出到 `simulation_output/paper_figs/`，每张图 PNG（600 dpi）+ PDF。字体按 Arial、Helvetica、Liberation Sans 顺序选取，均不可用时使用 MATLAB 默认字体。当前入口不生成 N11。
 
 | 编号 | 图式 | 内容 |
 |---|---|---|
@@ -165,9 +127,24 @@ plot_paper_figures('simulation_output', true, 18)
 | K04 | 三维切片 | 东部储能逐年配置, 颜色 = 资产回收缺口 |
 | K05 | 差值矩阵 | 资产级NPV(对比方法 − 本文) |
 
+代码包的 `map_data/` 仅含用于预览的 ECharts 简化底图。投稿地图使用的天地图标准地图文件没有随代码分发；需另行取得并保存为 `map_data/中国_省.geojson`，再重绘地图。来源、审图号及取得方法见英文说明的 Data。
 
-## 作者、引用与许可
+## 保存结果的运行层检查（demo）
 
-作者顺序、共同第一作者、通讯作者与单位见[英文首页](README.md#authors-and-correspondence)，引用元数据见 [CITATION.cff](CITATION.cff)。
+1. 按上表取得并解压数据，将要检查的 `simulation_output/` 或对应 `cmp_*/` 目录复制到代码根目录，须包含 `checkpoint/ckpt_latest.mat`。保留 `archive_results/` 原始副本。
+2. 在 MATLAB 中进入代码根目录，运行 `demo_quick_check`。
+3. 程序依次检查依赖，固定本文方法已实现的15年建设方案并重跑逐年8760 h运行层，再由保存结果重绘正文仿真图。预期命令行显示“原累计NPV 701.8亿 | 运行层重跑 701.8亿”（单位亿元），图片输出到 `simulation_output/paper_figs/`。这是预期值，本次归档整理没有执行 demo 验证。
 
-项目代码采用 MIT 许可证，见 [LICENSE](LICENSE)；归档仿真结果采用 CC BY 4.0；第三方地图保留各自来源和许可条件。引用本工作时请引用论文及所用代码归档版本；使用归档结果时同时引用对应数据记录。
+已有 `oos/replay/` 完成结果会被直接复用；要进行一次新的运行层检查，请先将旧 replay 输出移到其他归档目录。NPV 不一致仅打印提示，并非自动判定测试失败。检查 S4 可运行 `demo_quick_check('S4_MRP')`；其他方案使用上表的当前代码标识，对照论文表2的 NPV。demo 不重新生成投资决策；完整规划使用 `main_15year_simulation` 或相应对比入口。
+
+## 作者与通讯
+
+Yuqian Liu¹†、Guojian Sun²†、Peng Sun¹*、Mao Yang¹、Zhe Chen³。
+
+¹ Key Laboratory of Modern Power System Simulation and Control & Renewable Energy Technology, Ministry of Education (Northeast Electric Power University), Jilin 132012, China
+
+² Jiangxi University of Finance and Economics, Nanchang 330013, China
+
+³ Aalborg University
+
+† Yuqian Liu 与 Guojian Sun 贡献相同。通讯作者：Peng Sun，sunpeng@neepu.edu.cn。引用元数据见 `CITATION.cff`。

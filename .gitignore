@@ -1,0 +1,11 @@
+simulation_output/
+cmp_*/
+*.asv
+*.mat
+.DS_Store
+*.zip
+archive_results/
+oos/
+sens_replan/
+sens_results/
+robustness/weather/raw/

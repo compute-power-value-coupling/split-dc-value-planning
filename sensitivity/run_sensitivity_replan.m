@@ -15,7 +15,7 @@ function run_sensitivity_replan(params__, schemes__)
 %  基准水平直接读取 simulation_output/ 与 cmp_<组名>/ 已有结果, 不重跑
 %  全部完成后自动汇总 sens_replan/sensitivity.csv 并绘图(plot_sensitivity_figure)
 %
-%  放置: 本文件夹可直接放在 matlab_v2/ 下(如 matlab_v2/sensitivity/), 也可把文件复制到 matlab_v2/ 根目录
+%  放置: 本文件夹位于代码包根目录下的 sensitivity/
 %  首次运行自动把 data_loader/load_growth_forecast.m 与 output_module/compute_asset_attribution.m
 %  替换为补丁版(原文件备份为 .bak_before_sens; 两处补丁在未设置新字段时不改变任何已有结果)
 global CMP_CASE
