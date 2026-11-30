@@ -1,10 +1,4 @@
 function plot_comparison_figures(root, show, fs)
-%% 本文方法与五组单因素对比 —— 对比仿真图 K01–K05(期刊风格, 中文字体, 一图一幅), 读取已有结果, 无需重新仿真
-%  plot_comparison_figures               % 自动弹出并保存到 simulation_output/paper_figs/K*.png/.pdf
-%  plot_comparison_figures(root, false)  % 只保存不弹出
-%  plot_comparison_figures([], true, 18)  % 指定图中字号(磅), 默认 14; 版面随字号自动调整(utils/fit_figure_text)
-%  数据: simulation_output/ 与 cmp_<组名>/ 下的 summary.csv、asset_recovery.csv、checkpoint/ckpt_latest.mat
-%  K01 末年训练算力利用率箱线图 | K02 核心指标平行坐标(中后期逐年) | K03 末年闲置训练算力山脊图 | K04 东部储能三维切片 | K05 资产级NPV差值矩阵
 if nargin < 1 || isempty(root); root = fileparts(mfilename('fullpath')); end
 if nargin < 2; show = true; end
 if nargin < 3 || isempty(fs); fs = 14; end
@@ -37,13 +31,13 @@ for k = 1:NG
             RY = RY(~cellfun(@isempty, RY)); R = RY{end}; a = R.actual; st = R.state;
             idle{k} = max(0, sum(st.W_T_cum(:)) - sum(a.P_train, 2)) / 1e3;                           % GW
             ut = sum(a.P_train, 2) / max(sum(st.W_T_cum(:)), eps); nd = floor(numel(ut) / 24);
-            util{k} = 100 * mean(reshape(ut(1:24*nd), 24, nd), 1)';                                    % 末年逐日训练算力利用率(%)
-            for yy = 1:min(NY, numel(RY))                                                             % 逐年弃电率与训练利用率
+            util{k} = 100 * mean(reshape(ut(1:24*nd), 24, nd), 1)';
+            for yy = 1:min(NY, numel(RY))
                 ay = RY{yy}.actual; sy = RY{yy}.state; avy = sum(sum((ay.cf_wind(:, 1:4) + ay.cf_pv(:, 1:4)) / 2 .* sy.G_cum(:)', 1));
                 M.curY(yy,k) = 100 * sum(ay.P_curt(:)) / max(avy, eps); M.utY(yy,k) = mean(sum(ay.P_train, 2)) / max(sum(sy.W_T_cum(:)), eps);
             end
             av = sum(sum((a.cf_wind(:, 1:4) + a.cf_pv(:, 1:4)) / 2 .* st.G_cum(:)', 1));
-            if av > 0; M.cur(k) = 100 * sum(a.P_curt(:)) / av; end                                     % 末年弃电率(%)
+            if av > 0; M.cur(k) = 100 * sum(a.P_curt(:)) / av; end
         catch ME
             fprintf('  [对比图] %s 检查点读取失败: %s\n', cases{k}, ME.message);
         end
@@ -55,7 +49,6 @@ old = [dir(fullfile(fd, 'Cmp*.*')); dir(fullfile(fd, 'K0*.*'))];
 for q = 1:numel(old); try; delete(fullfile(fd, old(q).name)); catch; end; end
 y = (1:NY)'; xs = linspace(1, NY, 281);
 
-%% ── K01 末年逐日训练算力利用率: 箱线 + 抖动散点(365个日均值), 顶部标注年均值与名次 ──
 try
     if all(cellfun(@isempty, util)); error('缺少检查点(逐小时训练负荷)'); end
     CLb = cell2mat(cellfun(@hex2rgb, {'#C2674A'; '#2E5A87'; '#4F86B0'; '#4E9A92'; '#8DAF7E'; '#8A949C'}, 'Uni', 0)); CLb = CLb(ok, :);
@@ -79,7 +72,6 @@ try
     savefig_(f, fd, 'K01_training_utilization_box', false);
 catch ME; fprintf('  [对比图] K01 跳过: %s (行%d)\n', ME.message, ME.stack(1).line); end
 
-%% ── K02 核心指标平行坐标(规划中后期逐年): 淡线 = 每种方法每一年, 粗线 = 本文 + 五个对比组各自均值, 阴影 = 四分位带; 下方先算期末名次供命令行输出 ──
 mn  = {'Cumulative NPV','Capital efficiency','Investment','Eastern storage','Curtailment','IRR','Solution gap','Recovery gap','Payback','B-class violation'};
 un  = {'billion CNY','','billion CNY','GWh','%','%','%','billion CNY','year','%'};
 big = [1 1 0 0 0 1 0 0 0 0];
@@ -94,7 +86,6 @@ for m = 1:10
     Sn(:,m) = 0.2 + 0.8 * s01; [~, o] = sort(-s01); Rk(o, m) = 1:NG;
 end
 try
-    % 逐年指标(每种方法每一年一条线), 逐年在六种方法间 min–max 归一(最优 = 1)
     IND = {'Cumulative NPV', M.npv, 1; 'Capital efficiency', M.npv ./ max(M.inv, 1), 1; 'Training utilisation', M.utY, 1; 'Cumulative investment', M.inv, 0; 'Eastern storage', M.Ee, 0; ...
            'Curtailment rate', M.curY, 0; 'Recovery gap', M.loss, 0; 'Solution gap', M.gap, 0; 'B-class violation', M.Bv, 0};
     K = size(IND, 1); Sc = nan(NY, NG, K);
@@ -105,19 +96,18 @@ try
             if ~(dd > 1e-9 * max(1, abs(hi))); Sc(t, :, m) = 0.5; elseif IND{m, 3}; Sc(t, :, m) = (v - lo) / dd; else; Sc(t, :, m) = (hi - v) / dd; end
         end
     end
-    T0 = min(8, NY); tt = T0:NY; xx = 1:K;                                   % 规划中后期
+    T0 = min(8, NY); tt = T0:NY; xx = 1:K;
     cA = hex2rgb('#2E5A87'); cB = hex2rgb('#D0805F');
     f = newfig(S, 17, 10.5); ax = axes(f); style2(ax, S, false); ax.Position = [0.08 0.18 0.90 0.62];
     for m = 1:K; xline(ax, m, '-', 'Color', [0.90 0.914 0.922], 'LineWidth', 0.8); end
     for t = tt; for k = 2:NG; plot(ax, xx, squeeze(Sc(t, k, :))', '-', 'Color', [cA 0.20], 'LineWidth', 0.5); end; end
     for t = tt; plot(ax, xx, squeeze(Sc(t, 1, :))', '-', 'Color', [cB 0.35], 'LineWidth', 0.7); end
     G = {reshape(Sc(tt, 2:NG, :), [], K), reshape(Sc(tt, 1, :), [], K)}; cg = [cA; cB];
-    for g = 1:2                                                             % 阴影: 蓝 = 五种对比方法合并四分位带, 红 = 本文方法
+    for g = 1:2
         q1 = zeros(1, K); q3 = q1;
         for m = 1:K; q = qtile(G{g}(:, m), [0.25 0.75]); q1(m) = q(1); q3(m) = q(2); end
         patch(ax, [xx fliplr(xx)], [q1 fliplr(q3)], cg(g,:), 'FaceAlpha', 0.20, 'EdgeColor', 'none');
     end
-    % 粗线: 五个对比组各自均值(冷色系 + 不同线型/标记), 本文方法均值最后画
     CK = cell2mat(cellfun(@hex2rgb, {'#1F3B5C'; '#3E73A8'; '#2F8A8C'; '#6B5B95'; '#5F7A8C'}, 'Uni', 0)); CK = CK(ok(2:end), :);
     MK = {'s', '^', 'd', 'v', 'p'}; LK = {'-', '--', '-', '--', ':'}; MK = MK(ok(2:end)); LK = LK(ok(2:end));
     hg = gobjects(1, NG); MS = zeros(NG, K);
@@ -135,7 +125,6 @@ try
     savefig_(f, fd, 'K02_core_indicator_parallel', false);
 catch ME; fprintf('  [对比图] K02 跳过: %s (行%d)\n', ME.message, ME.stack(1).line); end
 
-%% ── K03 末年小时闲置训练算力山脊图(竖线为均值, 右侧标注相对本文变化) ──
 try
     if isempty(idle{1}); error('缺少本文检查点'); end
     gm = 3.2; for k = 1:NG; if ~isempty(idle{k}); gm = max(gm, qtile(idle{k}, 0.995) * 1.1); end; end
@@ -156,9 +145,8 @@ try
     savefig_(f, fd, 'K03_idle_training_ridges', false);
 catch ME; fprintf('  [对比图] K03 跳过: %s (行%d)\n', ME.message, ME.stack(1).line); end
 
-%% ── K04 东部储能逐年三维切片: x 年份, y 方法, z 东部储能, 颜色 h = 资产回收缺口 ──
 try
-    [f, ax] = fig3(S, 16.5, 11.5); [~, od] = sort(M.Ee(end,:));                 % 期末储能小者在前
+    [f, ax] = fig3(S, 16.5, 11.5); [~, od] = sort(M.Ee(end,:));
     lim = [min(M.loss(:)) max(M.loss(:))];
     for k = 1:NG; slice3(ax, S, y, find(od == k) - 1, M.Ee(:,k), M.loss(:,k), 0); end
     cb = cbar_(ax, S, S.SEQ, lim, 'Asset recovery gap (billion CNY)');
@@ -168,10 +156,8 @@ try
     savefig_(f, fd, 'K04_east_storage_slices', true);
 catch ME; fprintf('  [对比图] K04 跳过: %s (行%d)\n', ME.message, ME.stack(1).line); end
 
-%% ── K05 资产级NPV差值矩阵(对比方法 − 本文, 亿元) ──
 try
     NA = M.NPVa(:, 1:6); dif = NA(2:end, :) - NA(1, :); lm = max(abs(dif(:))); if ~(lm > 0); lm = 1; end
-    % 行 = 资产(括号内为本文方法该资产NPV), 列 = 对比方案; 格内为对比方案 − 本文方法
     f = newfig(S, 16, 10); ax = axes(f); hold(ax, 'on'); ax.Position = [0.30 0.06 0.48 0.80];
     for i = 1:6
         for j = 1:NG-1
@@ -190,7 +176,6 @@ try
     savefig_(f, fd, 'K05_asset_npv_gap_matrix', false);
 catch ME; fprintf('  [对比图] K05 跳过: %s (行%d)\n', ME.message, ME.stack(1).line); end
 
-%% ── 逐年对比数据表(长表) ──
 fid = fopen(fullfile(root, 'simulation_output', 'comparison_yearly.csv'), 'w');
 if fid > 0
     fprintf(fid, 'Scheme,Year,Cumulative NPV (billion CNY),Cumulative investment (billion CNY),Capital efficiency,Eastern storage (GWh),Training capacity (MW),B-class violation (%%),C-class migration (%%),Gap (%%),Asset recovery gap (billion CNY)\n');
@@ -206,7 +191,6 @@ fprintf('[对比图] K01–K05 已生成(%s), 逐年数据 comparison_yearly.csv
 fprintf('[对比图] 期末名次(本文): %s\n', strjoin(arrayfun(@(m) sprintf('%s=%d', mn{m}, Rk(1,m)), 1:numel(mn), 'Uni', 0), ' | '));
 end
 
-% ═══════════════════════════════ 工具函数(与 plot_paper_figures 同一风格) ═══════════════════════════════
 function S = sty()
 fl = listfonts; cand = {'Arial', 'Helvetica', 'Liberation Sans'};
 S.font = get(groot, 'defaultAxesFontName');
@@ -272,7 +256,7 @@ end
 function savefig_(f, fd, name, img)
 try; set(findall(f, 'Type', 'axes'), 'Toolbar', []); catch; end
 set(f, 'Name', name, 'NumberTitle', 'off'); drawnow;
-fit_figure_text(f);                                                   % 放大字号后的折行、收缩与防裁切
+fit_figure_text(f);
 exportgraphics(f, fullfile(fd, [name '.png']), 'Resolution', 600);
 try
     if img; exportgraphics(f, fullfile(fd, [name '.pdf']), 'ContentType', 'image', 'Resolution', 600);
@@ -297,7 +281,6 @@ v = pchip(x(ok), y(ok), xf); v(xf < min(x(ok)) | xf > max(x(ok))) = NaN;
 end
 
 function y = gauss1(x, sig)
-% 一维高斯平滑(边界复制)
 x = double(x(:)); ok = isfinite(x); if ~all(ok) && any(ok); x(~ok) = interp1(find(ok), x(ok), find(~ok), 'nearest', 'extrap'); end
 r = ceil(4 * sig); k = exp(-0.5 * ((-r:r)' / sig).^2); k = k / sum(k);
 y = conv([repmat(x(1), r, 1); x; repmat(x(end), r, 1)], k, 'valid');

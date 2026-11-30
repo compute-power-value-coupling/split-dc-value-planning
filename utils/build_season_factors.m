@@ -1,6 +1,4 @@
 function S = build_season_factors(hist_data, P)
-%% 由历史8760h序列提取逐月季节因子(风光出力、东西部电价), 供规划运行模型的12个月代表周使用
-%  因子 = 该月均值 / 全年均值(按节点), 只改变季节形状, 不改变年均水平
 NI = P.N_west; NJ = P.N_east;
 dm = [31 28 31 30 31 30 31 31 30 31 30 31];
 H = size(hist_data.cf_wind, 1); hoy = mod((0:H-1)', 8760);

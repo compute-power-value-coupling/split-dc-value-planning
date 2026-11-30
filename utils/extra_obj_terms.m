@@ -1,6 +1,4 @@
 function [v, ov] = extra_obj_terms(x, state, P, year)
-%% 主问题目标中的附加项(与solve_master_problem逐项一致), 供UB同口径计算
-%  = 资产回收闭合溢价 + 电网越限罚 − 世界模型前瞻修正
 v = 0; ov = 0;
 dK = [sum(x.W_T) - sum(state.W_T_cum); sum(x.W_I) - sum(state.W_I_cum); sum(x.G) - sum(state.G_cum); ...
       sum(x.E_w) - sum(state.E_w_cum); sum(x.E_e) - sum(state.E_e_cum); 0; 0];

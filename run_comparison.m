@@ -1,9 +1,4 @@
 function run_comparison(names__)
-%% 单窗口依次运行对比组(本文方法使用 simulation_output 中已有的主程序结果)
-%  run_comparison                          % 五组全部
-%  run_comparison({'S1_AHGF'})    % 指定组
-%  run_comparison({'CP_conventional'})   % 传统规划基准(robustness/benchmark_cases.m), 只在点名时运行
-%  每组输出到 cmp_<组名>/ , 日志 cmp_<组名>/run_log.txt ; 中断后再次运行自动从检查点续跑
 global CMP_CASE
 C__ = comparison_cases(); all__ = fieldnames(C__)';
 root__ = fileparts(mfilename('fullpath'));

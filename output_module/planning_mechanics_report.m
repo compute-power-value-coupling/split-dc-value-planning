@@ -1,11 +1,4 @@
 function planning_mechanics_report(wmb, A, P)
-%% 规划力学与世界模型的期末报告(创新点三证据 + 创新点二反事实补强)
-%  ① 逐年可证伪检验汇总: 力—饱和律 vs 世界模型critic 对下一年学习力的预测误差、符号一致率、
-%     主导资产(瓶颈)命中率
-%  ② 力平衡容量 K*(ρ=0)
-%  ③ 前瞻价值VoF逐年序列: 按前瞻计划 vs 按冻结状态(近视)计划, 在同一世界模型中的价值差
-%  ④ 反事实边际 vs 平均归因: 由扰动样本得到的系统边际价值与FBR平均单位价值对比,
-%     并据此后向递推反事实协态 Λ_cf
 outd = 'simulation_output'; if isfield(P,'out_dir'); outd = P.out_dir; end
 if ~exist(outd,'dir'); mkdir(outd); end
 names = {'训练','推理','绿电','西储','东储','HVDC','通信'};
@@ -42,7 +35,6 @@ if isfield(wmb,'log') && ~isempty(wmb.log)
         fprintf('前瞻价值VoF(亿元): %s\n', strjoin(arrayfun(@(y) sprintf('Y%d:%.1f', y, vv(y)), yy', 'Uni',0), ' '));
     end
 end
-% ── 反事实边际 vs 平均归因 ─────────────────────────────────────────────
 if isfield(wmb,'cf') && any(isfinite(wmb.cf(:)))
     NY = size(A.REV,1); r = A.r; b = 1/(1+r); c = A.c_unit(:)'; L = A.life(:)';
     F = A.REV - A.OPEX; m_avg = zeros(NY,7);
@@ -51,7 +43,7 @@ if isfield(wmb,'cf') && any(isfinite(wmb.cf(:)))
     Lam_avg = zeros(1,7); Lam_cf = zeros(1,7);
     for a = 1:7
         for t = 0:L(a)-1
-            y = min(NY, 1 + t);                                   % Y1投运单位, 超出期末按末年平稳
+            y = min(NY, 1 + t);
             Lam_avg(a) = Lam_avg(a) + b^t * m_avg(y,a);
             Lam_cf(a)  = Lam_cf(a)  + b^t * m_cf(y,a);
         end
@@ -73,7 +65,6 @@ if isfield(wmb,'cf') && any(isfinite(wmb.cf(:)))
         end
     end
 end
-% ── 规划力学第一定律: 投资速度 ∝ 边际学习力(过阻尼梯度流) ────────────────
 if isfield(wmb,'invlaw') && size(wmb.invlaw,1) >= 5
     IL = wmb.invlaw; fr = IL(:,3); vv = IL(:,4);
     rs = spearman_(fr, vv);
@@ -81,7 +72,7 @@ if isfield(wmb,'invlaw') && size(wmb.invlaw,1) >= 5
     pz = fr > 0; kap = NaN; if sum(pz) >= 3; kap = (fr(pz)'*vv(pz)) / max(1e-12, fr(pz)'*fr(pz)); end
     fprintf('投资—学习力定律: Spearman=%.2f | 方向一致%.0f%% | 速度系数κ=%.3f(v=κ·ρ, ρ>0) | 样本%d\n', ...
         rs, 100*sg, kap, numel(fr));
-    if size(IL,2) >= 5                                   % 超额速度 = 投资速度 − 需求增速
+    if size(IL,2) >= 5
         ve = vv - IL(:,5); rse = spearman_(fr, ve);
         sge = mean((fr > 0 & ve > 0) | (fr <= 0 & ve <= 0));
         fprintf('  超额速度(扣除需求增长): Spearman=%.2f | 方向一致%.0f%%\n', rse, 100*sge);
@@ -96,9 +87,6 @@ if isfield(wmb,'invlaw') && size(wmb.invlaw,1) >= 5
     for i = 1:size(IL,1); fprintf(fid,'Y%d,%s,%.4f,%.4f\n', IL(i,1), names{IL(i,2)}, IL(i,3), IL(i,4)); end
     fclose(fid);
 end
-% ── 力平衡残差: 锁定方案处各自愿投资资产的边际学习力(局部最优性诊断) ──────
-% 若规划已达局部最优, 未受约束的自愿投资资产应满足 ρ≤0(再投资一单位不再划算);
-% ρ显著>0说明仍有可改进的投资方向, 或该资产被约束锁定(对照"约束性瓶颈")
 if isfield(wmb,'cf') && any(isfinite(wmb.cf(:)))
     r_ = A.r; b_ = 1/(1+r_); Lv = A.life(:)'; cu = A.c_unit(:)';
     AFv = arrayfun(@(x) sum(b_.^(0:x-1)), Lv);
@@ -114,7 +102,6 @@ if isfield(wmb,'cf') && any(isfinite(wmb.cf(:)))
         fprintf('  残差<0.2的年份 %d/%d\n', sum(res(yy) < 0.2), numel(yy));
     end
 end
-% ── 价值规划工具的决策检验: 候选动作经真实子问题评估 ─────────────────
 if isfield(wmb,'cand_eval') && iscell(wmb.cand_eval)
     fs = []; t1 = []; gain = 0; src = zeros(1,5);
     for y = 1:numel(wmb.cand_eval)
@@ -152,7 +139,6 @@ if isfield(wmb,'cand_eval') && iscell(wmb.cand_eval)
     fprintf('候选采纳来源: 世界模型%d | 近视%d | 力流(规划力学)%d | 零扩容%d | 未采纳%d | 累计UB改善%.1f亿\n', ...
         src(2), src(3), src(4), src(5), src(1), gain);
 end
-% ── 世界模型候选注入效果 ─────────────────────────────────────────────
 if isfield(wmb,'cand') && any(isfinite(wmb.cand(:,1)))
     C = wmb.cand; v = isfinite(C(:,1));
     na_ = sum(C(v,3) > 0.5);

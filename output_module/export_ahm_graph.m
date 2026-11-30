@@ -1,10 +1,4 @@
 function export_ahm_graph(results_yearly, P)
-%% 非对称异质多层时空图逐年导出(创新一的图对象载体, 供论文作图与复核)
-%  层: T训练侧 / I推理侧 / C通信 / E电力(IEEE118母线)
-%  边: task_C, task_B (I→T, 任务迁移, 百万token)  |  value (T→I, 跨网价值, 万元)
-%      comm (C↔C, 当年时延含路由)  |  hvdc (E→E, MW)  |  map_T/map_I (跨层接入, MW)
-%  非对称: 任务边I→T与价值边T→I量纲和规模均不同, 不是彼此的转置(A^{TI}≠(A^{IT})^T)
-%  另输出Ω_srv逐年摘要: 各SLA类在(西i,东j)上的可服务节点对数
 outd = 'simulation_output'; if isfield(P,'out_dir'); outd = P.out_dir; end
 if ~exist(outd,'dir'); mkdir(outd); end
 NI = P.N_west; NJ = P.N_east;
@@ -53,10 +47,10 @@ for y = 1:numel(results_yearly)
         fprintf(fe,'Y%d,map_I,I,%s,E,%d,,%.1f,,MW(容量)\n', y, en{j}, P.ieee118_bus_east(j), st.W_I_cum(j));
     end
     zsel = st.z_cum(:) > 0.5;
-    nA = 0;                                   % A类: 功能不兼容训练侧
+    nA = 0;
     nB = sum(Rb(:));
-    nC = sum(zsel) * NJ;                      % C类: 24h时延容忍, 已选址即可达
-    nD = sum(zsel);                           % D类: 仅训练侧本地
+    nC = sum(zsel) * NJ;
+    nD = sum(zsel);
     fprintf(fo,'Y%d,%d,%d,%d,%d,%d,%.4g\n', y, nA, nB, nC, nD, sum(rt(:)), sum(odB(:)));
     fprintf('  Y%-2d Ω_srv: B类可达%d对 | 路由%d对 | B外送%.3g M token\n', y, nB, sum(rt(:)), sum(odB(:)));
 end

@@ -1,5 +1,4 @@
 function rebuild_reports(out_dir)
-%% 不重跑仿真, 用检查点中的逐年结果重新生成 summary.csv 与绿电去向表(修正弃电率与HVDC扩容列)
 %  rebuild_reports('simulation_output'); rebuild_reports('cmp_S1_AHGF'); ...
 if nargin < 1; out_dir = 'simulation_output'; end
 ck = fullfile(out_dir, 'checkpoint', 'ckpt_latest.mat');

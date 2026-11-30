@@ -1,7 +1,4 @@
 function [B0, U] = reach_potential(P)
-%% 可达潜力矩阵(主问题线性化用, 与候选路由无关的静态数据)
-%  B0(i,j)=1: 基准时延即满足B类门限(只需选址i)
-%  U(i,j) =1: 基准不满足, 但建设直连路由(时延×(1-red))后满足
 Dbase = P.comm_delay;
 if isfield(P,'comm_delay_base'); Dbase = P.comm_delay_base; end
 red  = 0.40; if isfield(P,'route_delay_reduction'); red = P.route_delay_reduction; end

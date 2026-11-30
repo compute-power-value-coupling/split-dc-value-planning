@@ -1,10 +1,4 @@
 function plot_sensitivity_figure(root, show, mode, fs)
-%% 关键参数敏感性矩阵(一图一幅): 各参数水平下本文方法相对各对比方案的累计NPV领先幅度(%)
-%  plot_sensitivity_figure                       % 事后评估结果(sens_expost/), 弹出并保存
-%  plot_sensitivity_figure([], false, 'replan')   % 重规划结果(sens_replan/), 只保存不弹出
-%  plot_sensitivity_figure([], true, 'expost', 18) % 指定图中字号(磅), 默认 14; 版面随字号自动调整(utils/fit_figure_text)
-%  输出: simulation_output/paper_figs/S01_sensitivity_matrix(.png/.pdf), 重规划为 S02_sensitivity_matrix_replan
-%  行: 基准 + 各参数两个扰动水平(标注本文方法该水平下的累计NPV, 亿元); 列: 五组对比方案
 if nargin < 1 || isempty(root); root = sens_root(); end
 addpath(root);
 if nargin < 2 || isempty(show); show = true; end
@@ -15,7 +9,6 @@ T = collect_sensitivity(root, mode);
 SP = sens_params(mode); pn = fieldnames(SP)';
 C = comparison_cases(); sn = fieldnames(C)';
 labc = {{'S1', 'AHGF'}, {'S2', 'PO-VFS-FBR'}, {'S3', 'AFZ-VFS-SHAP'}, {'S4', 'MRP'}, {'S5', 'WM'}};
-% 列定义
 cols = struct('param', {'base'}, 'level', {NaN}, 'name', {'Baseline'}, 'lv', {''});
 for ip = 1:numel(pn)
     p = pn{ip};
@@ -38,10 +31,8 @@ for j = 1:NC
 end
 if all(isnan(V(:))); fprintf('[敏感性图] 暂无可用结果, 跳过\n'); return; end
 
-% 样式(与 plot_comparison_figures 一致); 行 = 参数水平, 列 = 对比方案, 标签全部水平排布
-% 各对比方案均低于本文时, 色块显示本文方法的领先幅度(正值, 以本文累计NPV为基准); 否则显示相对差值率
 S = sty_();
-W = V'; NS = NC; NK = NR;                       % W(行=参数水平, 列=方案)
+W = V'; NS = NC; NK = NR;
 lead = all(W(isfinite(W)) <= 0);
 if lead; W = -W; end
 vis = 'off'; if show; vis = 'on'; end
@@ -61,7 +52,6 @@ for i = 1:NS
         end
     end
 end
-% 参数分组分隔线(水平)
 gb = find(~strcmp({cols(2:end).param}, {cols(1:end-1).param})) + 0.5;
 for g = gb; plot(ax, [0.5 NK + 0.5], [g g], '-', 'Color', [1 1 1], 'LineWidth', 3.5); end
 if lead
@@ -71,7 +61,6 @@ else
     colormap(ax, S.DIV); try; clim(ax, [-lm lm]); catch; caxis(ax, [-lm lm]); end %#ok<CAXIS>
     cbl = 'Cumulative NPV relative to the proposed approach (%)';
 end
-% 列标题(方案编号, 全称见表1)置于矩阵上方; 行标签上方注明括号内数值的含义
 for j = 1:NK
     text(ax, j, 0.42, labc{j}{1}, 'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', ...
         'FontSize', fz(7.5), 'Color', S.INK, 'Clipping', 'off');
@@ -90,12 +79,11 @@ try; ax.YRuler.Axle.LineStyle = 'none'; catch; end
 cb = colorbar(ax); cb.Color = S.SOFT; cb.FontSize = fz(6.5); cb.TickDirection = 'out';
 cb.Position = [0.86 0.035 0.02 0.80];
 cb.Label.String = cbl; cb.Label.Color = S.INK; cb.Label.FontSize = fz(8); try; cb.Box = 'off'; catch; end
-% 保存
 fd = fullfile(root, 'simulation_output', 'paper_figs'); if ~exist(fd, 'dir'); mkdir(fd); end
 try; set(ax, 'Toolbar', []); catch; end
 nm = 'S01_sensitivity_matrix'; if strcmp(mode, 'replan'); nm = 'S02_sensitivity_matrix_replan'; end
 set(f, 'Name', nm, 'NumberTitle', 'off'); drawnow;
-fit_figure_text(f);                                                   % 放大字号后的折行、收缩与防裁切
+fit_figure_text(f);
 exportgraphics(f, fullfile(fd, [nm '.png']), 'Resolution', 600);
 try; exportgraphics(f, fullfile(fd, [nm '.pdf']), 'ContentType', 'vector'); catch; end
 if ~show; close(f); end

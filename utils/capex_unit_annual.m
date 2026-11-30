@@ -1,6 +1,4 @@
 function a = capex_unit_annual(P, year)
-%% 各资产单位容量的年金化投资(万元/单位/年), 与capex_annual同口径
-%  顺序: [训练MW, 推理MW, 绿电MW, 西储MWh, 东储MWh, HVDC MW, 直连路由(对)]
 r = 0.08; if isfield(P,'r_min'); r = P.r_min; end
 crf = @(n) r*(1+r)^n/((1+r)^n-1);
 rG = P.C_gpu_ratio;

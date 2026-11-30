@@ -1,5 +1,4 @@
 function Y = wm_fwd(p, X)
-%% 两隐层tanh前向(双精度与dlarray通用)
 if isfield(p,'rff') && p.rff
     Y = p.B * [tanh(p.Wr*X + p.br); ones(1,size(X,2))];
     return;

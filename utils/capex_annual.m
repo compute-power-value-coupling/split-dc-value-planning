@@ -1,9 +1,4 @@
 function A = capex_annual(x, state, P, year)
-%% 投资年金化(与现金流口径一致): 资本回收系数CRF(r, 寿命) + GPU周期重置
-%  训练算力: 非GPU部分按15年、GPU部分按T_gpu_life年年金(等价于含周期重置)
-%  推理15年 | 绿电20年 | 储能T_stor_life年 | HVDC 25年 | 直连路由20年
-%  原口径 F1/T_life(20年直线, 无利息, 无GPU重置)使训练算力年成本约75万/MW,
-%  x可为数值解(UB)或YALMIP表达式(主问题)的字段集合
 r = 0.08; if isfield(P,'r_min'); r = P.r_min; end
 crf = @(n) r*(1+r)^n/((1+r)^n-1);
 C_infer_eff = P.C_infer_fix * max(0.65, (1 - 0.05 * min(year-1, 8)));

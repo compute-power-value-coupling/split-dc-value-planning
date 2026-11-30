@@ -1,15 +1,11 @@
 function cf = shapley_marginal(state, AEMF, P, demand_y, year, SKU)
-%% 对比组B-II: Shapley值分摊的资产边际价值(静态, 不做前后递演)
-%  参与者 = 本年已有容量的资产类别; 联盟S中的资产容量各增加10%, 其余保持现值;
-%  v(S) = 8760h实际运行的系统运营价值; φ_a = Σ_S |S|!(n−|S|−1)!/n!·[v(S∪a) − v(S)];
-%  返回 cf(a) = φ_a / ΔK_a (万元/单位·年), 与反事实边际同单位, 便于在规划中直接替换
 NA = 7; cf = nan(1, NA); f = 0.10;
 K = [sum(state.W_T_cum), sum(state.W_I_cum), sum(state.G_cum), sum(state.E_w_cum), sum(state.E_e_cum), 0, 0];
 if isfield(state,'dL_cum'); K(6) = sum(state.dL_cum(:)); end
 players = find(K(1:6) > 1); n = numel(players); dK = f * K;
 if n == 0; return; end
 vcache = containers.Map('KeyType','double','ValueType','double');
-    function v = val(mask)                       % mask: n位二进制, 1=该资产增加10%
+    function v = val(mask)
         if isKey(vcache, mask); v = vcache(mask); return; end
         st = state; Pa = P;
         for q = 1:n
@@ -33,7 +29,7 @@ vcache = containers.Map('KeyType','double','ValueType','double');
         end
         vcache(mask) = v;
     end
-w = factorial(0:n-1) .* factorial(n-1-(0:n-1)) / factorial(n);   % 按联盟规模的权重
+w = factorial(0:n-1) .* factorial(n-1-(0:n-1)) / factorial(n);
 phi = zeros(1, n);
 for q = 1:n
     for m = 0:(2^n - 1)

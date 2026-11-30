@@ -1,35 +1,29 @@
 function generate_all_figures(results_yearly, P)
-%% 高级图型仿真出图(v7): 7张单轴高密度图, 无子图
-% 图1全景复合柱线 | 图2利润瀑布 | 图3负荷×周×年3D曲面 | 图4利用率小提琴/豆荚
-% 图5电价年度箱线 | 图6西部能量桑基 | 图7 HVDC走廊和弦
 out = P.out_dir; if ~exist(out,'dir'); mkdir(out); end
-S = fig_style();  % 统一期刊样式
+S = fig_style();
 set(groot,'defaultAxesFontName',S.font,'defaultTextFontName',S.font);
 NY = P.N_year; NI = P.N_west; NJ = P.N_east; yrs = 1:NY;
 CN = {'NM','GS','NX','GZ'}; CE = {'BJ','SH','GZh'};
 col = S.C(1:4,:);
 
-% ── 通用数据抽取(防御式) ─────────────────────────────────────────────
 WT=zeros(NY,NI); WI=zeros(NY,1); G=zeros(NY,NI); pen=nan(NY,1);
 for y=1:NY
     R=results_yearly{y}; if isempty(R); continue; end
     WT(y,:)=R.state.W_T_cum(1:NI)'; G(y,:)=R.state.G_cum(1:NI)';
     WI(y)=sum(R.state.W_I_cum);
     if isfield(R,'actual')&&isfield(R.actual,'mode')
-        pen(y)=mean(R.actual.mode(:)==1)*100;   % 弃电模式≈绿电主导占比
+        pen(y)=mean(R.actual.mode(:)==1)*100;
     end
 end
-% 真实算力需求(从各年demand_y峰值提取, 消除硬编码)
 demand = nan(1,NY);
 for y=1:NY
     R=results_yearly{y};
     if ~isempty(R)&&isfield(R,'demand_y')
-        demand(y)=max(R.demand_y(:))/1e3;   % MW→GW峰值(demand_y为4×T矩阵)
+        demand(y)=max(R.demand_y(:))/1e3;
     end
 end
-if all(isnan(demand)); demand=(sum(WT,2)+WI)'/1e3; end  % 兜底:用总容量
+if all(isnan(demand)); demand=(sum(WT,2)+WI)'/1e3; end
 
-%% ══ 图1 15年规划全景(复合柱线双轴, 单轴高密度) ══════════════════════
 f=figure('Units','centimeters','Position',[1 1 20 12],'Color','w');
 ax=axes(f); hold(ax,'on');
 hb=bar(yrs, WT/1e3, 0.55,'stacked','EdgeColor','none');
@@ -52,16 +46,15 @@ legend([{'Train-NM','Train-GS','Train-NX','Train-GZ'},{'Infer W_I','Green Cap','
 title('15-Year Compute-Power Co-Planning Panorama'); grid on; ax.GridAlpha=.15; ax.XTick=yrs;
 add_fignum(gca,S,'Fig 1'); saveas_dual(f, fullfile(out,'fig1_panorama'));
 
-%% ══ 图2 Y15年度利润瀑布(收益正项+成本负项→净利, 全财务分解一图) ══════
 R15=results_yearly{NY};
 if ~isempty(R15)&&isfield(R15,'actual')&&isfield(R15.actual,'rev_parts')
     rp=R15.actual.rev_parts; cp=R15.actual.cost_parts;
     labs={'Train-W','Infer-E','FlexDR','Migr','VPP','B-cross','Elec-W','Elec-E','O&M','Var','Stor','X-net','Net'};
     rb=0; if isfield(rp,'b_offload'); rb=rp.b_offload; end
     xn=0; for ff={'mig_comm','mig_energy','boff_energy','boff_comm'}
-        if isfield(cp,ff{1}); xn=xn+cp.(ff{1}); end; end   % 跨网成本(迁移/B跨域的通信与购电)
+        if isfield(cp,ff{1}); xn=xn+cp.(ff{1}); end; end
     vals=[rp.west rp.east rp.flex rp.migration rp.vpp rb ...
-          -cp.west -cp.east -cp.om -cp.variable -cp.stor -xn]/1e4;   % 亿元(与cost_total口径一致)
+          -cp.west -cp.east -cp.om -cp.variable -cp.stor -xn]/1e4;
     net=sum(vals); vals=[vals net];
     f=figure('Units','centimeters','Position',[1 1 20 11],'Color','w');
     ax=axes(f); hold(ax,'on'); run=0;
@@ -83,9 +76,7 @@ if ~isempty(R15)&&isfield(R15,'actual')&&isfield(R15.actual,'rev_parts')
     add_fignum(gca,S,'Fig 2'); saveas_dual(f, fullfile(out,'fig2_waterfall'));
 end
 
-% [图3已精简: 3D曲面读数困难,周形态由图8典型周运行承载]
 
-%% ══ 图4 各节点训练利用率分布 小提琴/豆荚图(三模式双峰指纹) ═══════════
 f=figure('Units','centimeters','Position',[1 1 18 11],'Color','w');
 ax=axes(f); hold(ax,'on'); drew=false;
 for i=1:NI
@@ -99,7 +90,7 @@ for i=1:NI
     patch([i-fd, fliplr(i+fd)], [xd, fliplr(xd)], col(i,:),'FaceAlpha',.55,'EdgeColor',col(i,:)*.7);
     plot([i-.30 i+.30],[median(u) median(u)],'k-','LineWidth',2);
     plot(i+0.36*(rand(min(120,numel(u)),1)-.5), u(randperm(numel(u),min(120,numel(u)))), ...
-        '.','Color',col(i,:)*.6,'MarkerSize',3);   % 豆荚散点
+        '.','Color',col(i,:)*.6,'MarkerSize',3);
     drew=true;
 end
 if drew
@@ -110,7 +101,6 @@ if drew
     add_fignum(gca,S,'Fig 4'); saveas_dual(f, fullfile(out,'fig4_violin'));
 else; close(f); end
 
-%% ══ 图5 逐年电价分布箱线(15箱同轴, 尖峰离群=稀缺定价证据) ════════════
 PB=cell(NY,1); hasP=false;
 for y=1:NY
     R=results_yearly{y};
@@ -139,11 +129,10 @@ if hasP
     add_fignum(gca,S,'Fig 5'); saveas_dual(f, fullfile(out,'fig5_boxplot'));
 end
 
-%% ══ 图6 Y15西部能量桑基(来源→去向, 精确成对流量) ═════════════════════
 R15=results_yearly{NY};
 if ~isempty(R15)&&isfield(R15,'actual')&&isfield(R15.actual,'P_renew')
     A=R15.actual;
-    Fr=[sum(A.P_renew(:)), sum(A.P_ch(:)), sum(A.P_curt(:))]/1e6;  % 绿电→训练/储/弃 TWh
+    Fr=[sum(A.P_renew(:)), sum(A.P_ch(:)), sum(A.P_curt(:))]/1e6;
     Fg=sum(A.P_grid(:))/1e6;  Fd=sum(A.P_dis(:))/1e6;
     src={'绿电出力','电网购电','储能放电'}; dst={'训练负荷','储能充电','弃电'};
     sv=[sum(Fr) Fg Fd]; dv=[Fr(1)+Fg+Fd, Fr(2), Fr(3)];
@@ -173,12 +162,10 @@ if ~isempty(R15)&&isfield(R15,'actual')&&isfield(R15.actual,'P_renew')
     add_fignum(gca,S,'Fig 6'); saveas_dual(f, fullfile(out,'fig6_sankey'));
 end
 
-% [图7已精简: HVDC和弦与图9迁移和弦图型重复]
 
 fprintf('[出图] 前7张已输出, 继续图8-15...\n');
 
-%% ══ 图8 典型周西部运行栈叠面积(能量流+SOC+电价+三模式带, 单轴多层) ════
-R=results_yearly{min(8,NY)};   % 取中期某年
+R=results_yearly{min(8,NY)};
 if ~isempty(R)&&isfield(R,'actual')&&isfield(R.actual,'P_train')
     A=R.actual; H=min(168,size(A.P_train,1)); t=1:H;
     Ptr=sum(A.P_train(t,:),2)/1e3; Pch=sum(A.P_ch(t,:),2)/1e3;
@@ -186,10 +173,8 @@ if ~isempty(R)&&isfield(R,'actual')&&isfield(R.actual,'P_train')
     Pre=sum(A.P_renew(t,:),2)/1e3;
     f=figure('Units','centimeters','Position',[1 1 20 12],'Color','w');
     ax=axes(f); hold(ax,'on');
-    % 底层三模式色带
     md=A.mode(t,1); yl=max(Ptr+Pch)*1.15;
-    % 向量化色带: 用imagesc铺一条底色带(避免168次patch卡死)
-    modemap=[.92 .97 .92; .97 .93 .90; .99 .90 .90];  % 模式1/2/3底色
+    modemap=[.92 .97 .92; .97 .93 .90; .99 .90 .90];
     mdc=md; mdc(mdc<1|mdc>3)=1;
     image('XData',[1 H],'YData',[0 yl],'CData',reshape(modemap(mdc,:),[1 H 3]),'AlphaData',0.6);
     ar=area(t,[Ptr Pch Pcu],'EdgeColor','none');
@@ -206,7 +191,6 @@ if ~isempty(R)&&isfield(R,'actual')&&isfield(R.actual,'P_train')
     add_fignum(gca,S,'Fig 8'); saveas_dual(f, fullfile(out,'fig8_week_ops'));
 end
 
-%% ══ 图9 C类迁移OD和弦(东3→西4, 弦宽=年迁移量, 证明空间柔性) ══════════
 OD=zeros(NJ,NI); mig15=0;
 R=results_yearly{NY};
 if ~isempty(R)&&isfield(R,'actual')&&isfield(R.actual,'migration_OD')
@@ -239,7 +223,6 @@ if mig15>1
     add_fignum(gca,S,'Fig 9'); saveas_dual(f, fullfile(out,'fig9_migration_chord'));
 end
 
-%% ══ 图10 VPP削峰 电价-削峰量二维密度散点(高价触发削峰的博弈证据) ══════
 allpr=[]; allvpp=[];
 for y=1:NY
     R=results_yearly{y};
@@ -250,7 +233,6 @@ for y=1:NY
 end
 if ~isempty(allvpp)&&any(allvpp>0)
     m=find(allvpp>0.01);
-    % 降采样至≤5000点(13万点散点渲染极慢)
     if numel(m)>5000; m=m(round(linspace(1,numel(m),5000))); end
     f=figure('Units','centimeters','Position',[1 1 18 11],'Color','w');
     ax=axes(f); hold(ax,'on');
@@ -266,7 +248,6 @@ if ~isempty(allvpp)&&any(allvpp>0)
     add_fignum(gca,S,'Fig 10'); saveas_dual(f, fullfile(out,'fig10_vpp_scatter'));
 end
 
-%% ══ 图11 C类积压队列热力图(节点×周内小时, SLA违约区标注) ═════════════
 R=results_yearly{min(10,NY)};
 if ~isempty(R)&&isfield(R,'actual')&&isfield(R.actual,'B_C')
     BC=R.actual.B_C; H=min(168,size(BC,1));
@@ -278,7 +259,6 @@ if ~isempty(R)&&isfield(R,'actual')&&isfield(R.actual,'B_C')
     add_fignum(gca,S,'Fig 11'); saveas_dual(f, fullfile(out,'fig11_queue_heat'));
 end
 
-%% ══ 图12 DRO鲁棒性 AEMF模糊集真实收缩(读仿真快照,零近似) ═══════════
 eps_y=nan(NY,1); rhoL=nan(NY,1); rhoU=nan(NY,1);
 for y=1:NY
     R=results_yearly{y};
@@ -308,7 +288,6 @@ else
     fprintf('  [图12] 无AEMF快照(需重跑M0),跳过\n');
 end
 
-%% ══ 图13 Benders收敛轨迹(逐年UB-LB gap带, 单轴多年叠加) ═══════════════
 f=figure('Units','centimeters','Position',[1 1 18 11],'Color','w');
 ax=axes(f); hold(ax,'on'); cmap=parula(NY);
 hly=gobjects(NY,1);
@@ -329,7 +308,6 @@ if any(ok); legend(hly(sel(ok)), arrayfun(@(y)sprintf('Y%d',y),sel(ok),'Uni',0),
 title('SAIL-BD Yearly Convergence (log gap, color=year)');
 add_fignum(gca,S,'Fig 13'); saveas_dual(f, fullfile(out,'fig13_convergence'));
 
-%% ══ 图14 消融雷达(M0-M6六边形, 需消融CSV; 无则占位提示) ═════════════
 abl_file=fullfile(out,'ablation_M0_M6.csv');
 if exist(abl_file,'file')
     T=readmatrix(abl_file); 
@@ -351,8 +329,7 @@ else
     fprintf('  [图14] 待消融CSV(ablation_M0_M6.csv), 运行M0-M6后自动生成\n');
 end
 
-%% ══ 图15 节点价值密度分解条(电力+集群+水三维堆叠, 选址依据) ═══════════
-wv=zeros(NI,3);  % [集群价值 电力价值 水价值]代理分解
+wv=zeros(NI,3);
 if isfield(P,'kappa_cluster_west')&&isfield(P,'w_water_west')
     kap=P.kappa_cluster_west(1:NI); ww=P.w_water_west(1:NI);
     cf=(P.CF_wind_west(1:NI)+P.CF_pv_west(1:NI))/2;
@@ -378,15 +355,13 @@ end
 
 function saveas_dual(fig, base)
 set(fig,'PaperPositionMode','auto');
-drawnow limitrate;   % 限速刷新, 避免复杂patch图渲染卡顿
-% 默认只导PNG(300dpi, 快且稳); 复杂patch图(和弦/桑基)的矢量导出易卡, 故设可选
+drawnow limitrate;
 try
     exportgraphics(fig, [base '.png'], 'Resolution', 300);
 catch
     try; print(fig,'-dpng','-r300',[base '.png']); catch ME
         fprintf('  [出图警告] %s: %s\n', base, ME.message); end
 end
-% 矢量PDF: 全局开关P_export_pdf控制(默认关,需要投稿矢量图时在主程序设true)
 global FIG_EXPORT_PDF
 if ~isempty(FIG_EXPORT_PDF) && FIG_EXPORT_PDF
     try; exportgraphics(fig, [base '.pdf'], 'ContentType', 'vector'); catch; end
@@ -394,7 +369,6 @@ end
 end
 
 function add_fignum(ax, S, num)
-% 图号角标(右上白底), axis off的图跳过边框
 try
     text(ax,0.98,0.97,num,'Units','normalized','HorizontalAlignment','right', ...
         'VerticalAlignment','top','FontName',S.fontCJK,'FontSize',9.5,'FontWeight','bold', ...

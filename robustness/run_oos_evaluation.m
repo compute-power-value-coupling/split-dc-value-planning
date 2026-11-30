@@ -1,19 +1,7 @@
 function T = run_oos_evaluation(mode, schemes, varargin)
-%% 样本外检验: 固定各方案已实现的15年建设方案, 只重跑8760 h运行层并重新核算现金流(不重新规划)
-%  run_oos_evaluation('replay')      % 第一步校验: 各方案用自身情景与原随机种子重跑运行层, 应复现原累计NPV
-%  run_oos_evaluation('synthetic')   % 合成样本: 30组风光、电价与运行扰动实现 × 逐年需求增速偏差(σ=15%)
-%  run_oos_evaluation('weather')     % 真实历史气象年: 需先运行 import_ninja_weather 生成 weather/weather_hist.mat
 %  run_oos_evaluation('synthetic', {'Proposed','CP_conventional','S4_MRP','S2_PO_VFS_FBR'}, 'n', 30, 'sigma', 0.15)
 %
-%  方案名: 'Proposed'(simulation_output/) 或对比组名(cmp_<组名>/), 如 S1_AHGF、S2_PO_VFS_FBR、
 %          S3_AFZ_VFS_SHAP、S4_MRP、S5_WM、CP_conventional
-%  各方案使用同一组样本(共同随机数): 合成与气象模式的情景集统一取参照方案(默认 Proposed), 需求偏差逐样本相同,
-%  因此可以逐样本配对比较
-%  选项: 'n' 样本数(默认30) | 'sigma' 需求增速相对偏差标准差(默认0.15, 截断于±2σ) | 'ref' 情景参照方案
-%        'workers' 并行进程数(默认0即串行; 设为正整数才启用并行) | 'weather' 气象文件
-%  输出: oos/<mode>/<方案>/s<编号>/summary.csv、asset_recovery.csv
-%        oos/<mode>/oos_results.csv(逐样本) 与 oos_stats.csv(分布统计与配对胜率)
-%  已完成的样本自动跳过, 中断后再次运行即续算
 [root, pkg] = robustness_root();
 sub = {'', 'data_loader', 'AEMF', 'VAIC', 'DACS', 'benders', 'output_module', 'utils'};
 for k = 1:numel(sub); addpath(fullfile(root, sub{k})); end
@@ -31,7 +19,6 @@ old = cd(root); P0 = init_parameters(); cd(old);
 C = all_cases_(root);
 NY = P0.N_year;
 od0 = fullfile(root, 'oos', mode); if ~exist(od0, 'dir'); mkdir(od0); end
-% 设定签名: 更改样本数、扰动强度、参照方案或气象文件后, 旧缓存不再适用
 sig = struct('mode', mode, 'n', opt.n, 'sigma', opt.sigma, 'ref', opt.ref, 'weather', '');
 if strcmp(mode, 'weather') && exist(opt.weather, 'file') == 2
     dw = dir(opt.weather); sig.weather = sprintf('%s|%d|%s', dw.name, dw.bytes, datestr(dw.datenum, 30));
@@ -48,7 +35,6 @@ else
     save(sf, 'sig');
 end
 
-% ── 样本定义(各方案共用) ──────────────────────────────────────────────
 switch mode
     case 'replay'
         K = 1;
@@ -75,7 +61,7 @@ if strcmp(mode, 'weather')
     for k = 1:K
         Wseq{k} = cell(NY, 1);
         for y = 1:NY
-            j = mod(k - 1 + y - 1, nW) + 1;                 % 第k个样本: 从第k个历史年起, 逐年循环
+            j = mod(k - 1 + y - 1, nW) + 1;
             Wseq{k}{y} = struct('cf_wind', W.cf_wind{j}, 'cf_pv', W.cf_pv{j});
         end
     end
@@ -90,7 +76,6 @@ if ~strcmp(mode, 'replay')
     clear tr
 end
 
-% ── 并行设置 ───────────────────────────────────────────────────────────
 nw = 0;
 has_par = ~isempty(ver('parallel')) && license('test', 'Distrib_Computing_Toolbox');
 if has_par && ~isempty(opt.workers) && opt.workers > 0
@@ -101,14 +86,13 @@ if has_par && ~isempty(opt.workers) && opt.workers > 0
         end
         nw = pool.NumWorkers;
         pth = [cellfun(@(x) fullfile(root, x), sub, 'UniformOutput', false), {pkg}];
-        wait(parfevalOnAll(pool, @addpath, 0, pth{:}));             % 并行进程同步工程路径
+        wait(parfevalOnAll(pool, @addpath, 0, pth{:}));
     catch ME
         fprintf('[样本外] 并行池启动失败, 改为串行: %s\n', ME.message); nw = 0;
     end
 end
 fprintf('[样本外] 模式 %s | 方案 %s | 样本 %d | 并行进程 %d\n', mode, strjoin(schemes, ', '), K, nw);
 
-% ── 逐方案评估 ─────────────────────────────────────────────────────────
 rows = struct('scheme', {}, 'k', {}, 'npv', {}, 'inv', {}, 'eff', {}, 'irr', {}, 'gap', {});
 for is = 1:numel(schemes)
     s = schemes{is}; d = case_dir_(root, s);
@@ -125,7 +109,7 @@ for is = 1:numel(schemes)
         parfor (kk = 1:K, nw)
             res{kk} = eval_sample_(RY, Pc, Ss, mode, kk, Mult(:, kk), Wseq{kk}, fullfile(odS, sprintf('s%03d', kk)));
         end
-    else                                                            % 默认串行
+    else
         for ks = 1:K
             t1 = tic;
             res{ks} = eval_sample_(RY, Pc, Ss, mode, ks, Mult(:, ks), Wseq{ks}, fullfile(odS, sprintf('s%03d', ks)));
@@ -148,16 +132,15 @@ if isempty(rows); fprintf('[样本外] 无可用结果\n'); return; end
 write_results_(od0, rows, schemes);
 end
 
-% ═════════════════════════════ 单个样本 ═════════════════════════════
 function m = eval_sample_(RY, Pc, Ss, mode, k, mult, Wk, od)
 m = metrics_(od, Pc.r_min);
-if isfinite(m.npv); return; end                                  % 已完成
+if isfinite(m.npv); return; end
 if ~exist(od, 'dir'); mkdir(od); end
 NY = Pc.N_year; RYo = RY;
 eps0 = 0.05; if isfield(Pc, 'sinkhorn_eps0'); eps0 = Pc.sinkhorn_eps0; end
 for y = 1:NY
     R = RY{y}; Py = Pc;
-    rt_prev = zeros(Pc.N_west, Pc.N_east);                       % 已锁定路由自次年起生效(与主程序一致)
+    rt_prev = zeros(Pc.N_west, Pc.N_east);
     if y > 1 && isfield(RY{y-1}.state, 'rt_cum'); rt_prev = RY{y-1}.state.rt_cum; end
     Py.comm_delay = route_delay_apply(Pc, rt_prev);
     Py.sinkhorn_eps = eps0 * (0.35 + 0.65 * exp(-0.18 * (y - 1)));
@@ -172,7 +155,7 @@ for y = 1:NY
 end
 Pe = Pc; Pe.out_dir = od;
 evalc('write_summary_csv(RYo, Pe);');
-Pev = Pe; Pev.value_model = 'full';                              % 与主程序一致: 期末评价统一按全口径价值
+Pev = Pe; Pev.value_model = 'full';
 evalc('compute_asset_attribution(RYo, Pev);');
 m = metrics_(od, Pc.r_min);
 end
@@ -182,9 +165,7 @@ act = [];
 evalc('act = simulate_actual_operation(st, A, P, dem, y, SKU);');
 end
 
-% ═════════════════════════════ 情景重建 ═════════════════════════════
 function S = case_scen_(d, P, hist, RY)
-%% 逐年重建该方案主程序当年使用的代表性情景集(历史集截至上一年 + 当年同一随机种子), 结果缓存
 cf = fullfile(d, 'checkpoint', 'oos_scenarios.mat');
 if exist(cf, 'file') == 2
     t = load(cf, 'S'); S = t.S;
@@ -202,7 +183,7 @@ for y = 1:NY
     if isfield(hist, 'cf_renew'); h.cf_renew = hist.cf_renew(r, :); end
     h.demand_yearly = hist.demand_yearly(1:ny);
     if y == 1 && isfield(h, 'eps1_init'); h = rmfield(h, 'eps1_init'); end
-    rng(sd0 + 1000*y, 'twister');                                % 与主程序该年开始时的随机种子一致
+    rng(sd0 + 1000*y, 'twister');
     A = aemf_(h, y, P, prev);
     S{y} = A.scenarios;
     A.last_gap = RY{y}.ben_info.final_gap; A.last_n_cuts = RY{y}.ben_info.n_iter;
@@ -216,7 +197,6 @@ A = [];
 evalc('A = update_AEMF(h, y, P, prev);');
 end
 
-% ═════════════════════════════ 工具 ═════════════════════════════
 function C = all_cases_(root)
 C = comparison_cases();
 if exist('benchmark_cases', 'file') == 2
@@ -246,7 +226,6 @@ if ~iscell(RY); RY = num2cell(RY); end
 end
 
 function m = metrics_(d, r)
-%% 期末指标, 口径与 sensitivity_v8/collect_sensitivity 一致(资产回收缺口含通信路由)
 m = struct('npv', NaN, 'inv', NaN, 'eff', NaN, 'irr', NaN, 'gap', NaN);
 f = fullfile(d, 'summary.csv');
 if exist(f, 'file') ~= 2 || exist(fullfile(d, 'asset_recovery.csv'), 'file') ~= 2; return; end
@@ -288,7 +267,6 @@ for i = 1:numel(rows)
     fprintf(fid, '%s,%d,%.2f,%.2f,%.4f,%.2f,%.2f\n', r.scheme, r.k, r.npv, r.inv, r.eff, r.irr, r.gap);
 end
 fclose(fid);
-% 分布统计与配对比较(以 Proposed 为基准, 同一样本配对)
 sc = schemes(ismember(schemes, unique({rows.scheme}, 'stable')));
 iP = strcmp({rows.scheme}, 'Proposed'); vP = [rows(iP).npv]; kP = [rows(iP).k];
 fid = fopen(fullfile(od0, 'oos_stats.csv'), 'w', 'n', 'UTF-8');

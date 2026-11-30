@@ -1,9 +1,8 @@
 function T = compare_cases()
-%% 汇总本文方法与五组对比的实际运行结果 → simulation_output/comparison.csv, 并弹出对比图
 root = fileparts(mfilename('fullpath'));
 C = comparison_cases(); nm = [{'Proposed'}, fieldnames(C)'];
 dirs = [{fullfile(root,'simulation_output')}, fullfile(root, strcat('cmp_', fieldnames(C)'))];
-if exist(fullfile(root,'cmp_CP_conventional','summary.csv'),'file') == 2   % 传统规划基准 CP(robustness/benchmark_cases)
+if exist(fullfile(root,'cmp_CP_conventional','summary.csv'),'file') == 2
     nm{end+1} = 'CP_conventional'; dirs{end+1} = fullfile(root,'cmp_CP_conventional');
 end
 hdr = {'累计NPV_亿','IRR','总投资_亿','总收益_亿','亏损资产缺口_亿','Y15训练_MW','Y15推理_MW','Y15绿电_MW', ...
@@ -29,7 +28,6 @@ if any(~ok); fprintf('[对比汇总] 未完成: %s\n', strjoin(nm(~ok), ', ')); 
 for k = find(ok)
     fprintf('  %-18s NPV=%8.1f亿  投资=%8.1f亿  缺口=%7.1f亿  训练=%6.0fMW  B违约=%.3f\n', nm{k}, T(k,1), T(k,3), T(k,5), T(k,6), T(k,9));
 end
-% 对比图(自动弹出)
 if sum(ok) >= 2
     f = figure('Color','w','Name','Comparison','NumberTitle','off','Units','centimeters','Position',[2 2 18 7]);
     t = tiledlayout(f, 1, 3, 'TileSpacing','compact','Padding','compact');

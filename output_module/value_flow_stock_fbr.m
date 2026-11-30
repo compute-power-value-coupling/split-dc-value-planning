@@ -1,22 +1,7 @@
 function V = value_flow_stock_fbr(A, P, year_now, wm, quiet)
-%% AFZ-VFS-FBR — 非对称分区价值流—存量双态前后递演(创新点二)
 %
-%  输入A来自compute_asset_attribution(预算平衡的资产级归因, 含Γ侧×类张量)
-%  ── 四类输出(与论文符号对应) ─────────────────────────────────────────
-%   F_{a,y}  价值流   = 归因收入 − 运维/电费/变动(不含资本年金), 万元/年
-%   S_{a,y}  价值存量 = (1+r)·S_{a,y-1} + F_{a,y}           (前向递演)
-%   R_{a→(f,k)}^{y→τ} 跨网跨期资产—服务响应(单位资产, 按在役vintage份额)
-%   Λ_{a,y}  未来生命周期边际价值(协态): 后向递演
 %            Λ_y = m_y + β·Λ_{y+1} − β^{L_a}·m_{y+L_a},  β=1/(1+r)
-%            即寿命窗口内单位资产运营价值的折现和; 超出已实现年份的
-%            m由世界模型预测(VLM-WM)补齐, 无预测时按末年平稳外推
-%   ρ_{a,y} = Λ_{a,y}/c_a − 1  单位投资生命周期净价值(约化成本/价值学习力)
-%  ── 数学身份声明 ─────────────────────────────────────────────────────
-%   Λ是容量累积系统的协态变量(动态规划/Pontryagin伴随); ρ是资产约化成本。
-%   R在"同年在役各vintage单位产出相同"假设下由Γ与容量计算(非逐元反事实重跑)
 %
-%  非对称(AFZ): 训练侧资产对推理侧价值的响应R^{T→I}与反向R^{I→T}由数据
-%  产生而非预设; 输出非对称指数AI=ΣR^{T→I}/ΣR^{I→T}
 if nargin < 4; wm = []; end
 if nargin < 5; quiet = true; end
 NY_real = min(year_now, size(A.REV,1));
@@ -24,7 +9,6 @@ NA = numel(A.assets);  r = A.r;  beta = 1/(1+r);
 L = A.life(:)';  c = A.c_unit(:)';
 K = A.K(1:NY_real,:);  F = A.REV(1:NY_real,:) - A.OPEX(1:NY_real,:);
 
-% ── 前向: 价值流→价值存量, 投入存量, 回收比 ──────────────────────────
 S = zeros(NY_real,NA); I = zeros(NY_real,NA);
 Kprev = zeros(1,NA);
 for y = 1:NY_real
@@ -36,17 +20,15 @@ for y = 1:NY_real
         I(y,:) = (1+r)*I(y-1,:) + dK .* c;
     end
 end
-recov = S ./ max(I, 1);                      % 价值存量/投入存量(≥1即已回收)
-recov(I < 1e4) = NaN;                        % 投入不足1亿(如未扩建的HVDC/路由)时比值无意义
+recov = S ./ max(I, 1);
+recov(I < 1e4) = NaN;
 
-% ── 单位运营价值 m_{a,y}(万元/单位/年) ────────────────────────────────
 m = zeros(NY_real,NA);
 for a = 1:NA
     idx = K(:,a) > 1e-6;
     m(idx,a) = F(idx,a) ./ K(idx,a);
 end
 
-% ── 后向: 协态Λ(寿命窗口递推) ─────────────────────────────────────────
 Hx = NY_real + max(L) + 1;
 mx = zeros(Hx, NA);
 mx(1:NY_real,:) = m;
@@ -55,13 +37,13 @@ for a = 1:NA
     for t = NY_real+1:Hx
         k_ = t - NY_real;
         if ~isempty(wm) && isfield(wm,'m_fore') && isfield(wm,'year') && ~isempty(wm.m_fore)
-            k_ = t - wm.year;                       % 推演起点=预测所在年
+            k_ = t - wm.year;
         end
         if ~isempty(wm) && isfield(wm,'m_fore') && k_ >= 1 && size(wm.m_fore,1) >= k_ ...
                 && size(wm.m_fore,2) == NA
-            mx(t,a) = wm.m_fore(k_, a);             % 世界模型推演值
+            mx(t,a) = wm.m_fore(k_, a);
         else
-            mx(t,a) = last;                        % 平稳外推(无推演时)
+            mx(t,a) = last;
         end
     end
 end
@@ -74,26 +56,24 @@ for a = 1:NA
     end
 end
 Lam = Lam(1:NY_real,:);
-rho = Lam ./ max(c,1e-9) - 1;                % 价值学习力(单位投资净生命周期价值)
+rho = Lam ./ max(c,1e-9) - 1;
 
-% ── 跨网跨期响应 R 与非对称指数 ────────────────────────────────────────
 R = zeros(NA, 2, 5, NY_real, NY_real);
 for a = 1:NA
     for tau = 1:NY_real
         if K(tau,a) <= 1e-6; continue; end
         for y = 1:tau
-            if tau - y >= L(a); continue; end      % 该vintage已退役
+            if tau - y >= L(a); continue; end
             R(a,:,:,y,tau) = reshape(A.GAM(tau,a,:,:), [1 2 5]) / K(tau,a);
         end
     end
 end
-T_assets = [1 3 4];  I_assets = [2 5];       % 训练侧(西)资产 / 推理侧(东)资产
+T_assets = [1 3 4];  I_assets = [2 5];
 G = A.GAM(1:NY_real,:,:,:);
 gT = G(:,T_assets,2,:); gI = G(:,I_assets,1,:);
 TtoI = sum(gT(:));  ItoT = sum(gI(:));
-AI = TtoI / max(1e-6, abs(TtoI) + abs(ItoT));   % 训练侧→推理侧占跨侧价值份额(0~1)
+AI = TtoI / max(1e-6, abs(TtoI) + abs(ItoT));
 
-% ── 节点级跨网响应(资产节点×服务节点): 西部节点i单位训练容量 → 东部节点j兑现价值 ──
 NIw = P.N_west; NJe = P.N_east;
 Rnode = zeros(NIw, NJe, NY_real, NY_real);
 if isfield(A,'XV') && isfield(A,'WTn')
@@ -111,14 +91,12 @@ end
 PVnode = @(y0) reshape(sum(Rnode(:,:,y0,y0:NY_real) .* ...
     reshape(beta.^(0:NY_real-y0), [1 1 1 NY_real-y0+1]), 4), [NIw NJe]);
 
-% ── 瓶颈迁移: 学习力最大资产的年际切换 ────────────────────────────────
 [~, lead] = max(rho, [], 2);
 V = struct('F',F,'S',S,'I',I,'recov',recov,'m',m,'Lambda',Lam,'rho',rho, ...
            'R',R,'AI',AI,'TtoI',TtoI,'ItoT',ItoT,'lead',lead,'assets',{A.assets}, ...
            'Rnode',Rnode);
 if quiet; return; end
 
-% ── 全量输出 ─────────────────────────────────────────────────────────
 fprintf('\n╔════════ 价值流—存量双态前后递演(AFZ-VFS-FBR) ════════╗\n');
 fprintf('%-12s %10s %10s %10s %10s\n','资产','Y末存量亿','回收比','Λ/c','学习力ρ');
 for a = 1:NA
@@ -158,7 +136,6 @@ for y = 1:NY_real
     end
 end
 fclose(fid);
-% Y1投运单位资产的生命周期响应(按功能侧×SLA类, 折现和)
 fid = fopen(fullfile(outd,'value_response_R.csv'),'w');
 cls = {'A','B','C','D','柔性'}; side = {'训练侧T','推理侧I'};
 fprintf(fid,'资产,功能侧,SLA类,Y1单位资产生命周期响应_万元\n');
@@ -174,7 +151,6 @@ for a = 1:NA
     end
 end
 fclose(fid);
-% 节点级响应(两个投运年份对比, 显示跨期变化)
 fid = fopen(fullfile(outd,'value_response_node.csv'),'w');
 fprintf(fid,'投运年,西部节点,东部节点,单位训练容量生命周期跨网价值_万元每MW\n');
 for y0 = unique([1, max(1, ceil(NY_real/2))])
@@ -187,7 +163,6 @@ for y0 = unique([1, max(1, ceil(NY_real/2))])
 end
 fclose(fid);
 
-% 图16: 价值学习力(约化成本)年际曲线——交叉即瓶颈迁移
 try
     fg = figure('Visible','off','Color','w','Position',[80 80 900 480]);
     hold on; cols = lines(NA);

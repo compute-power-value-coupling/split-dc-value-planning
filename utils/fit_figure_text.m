@@ -1,25 +1,17 @@
 function fit_figure_text(f)
-%FIT_FIGURE_TEXT 放大字号后的版面自适应, 在导出前调用
-%  1) 过长的坐标轴标题与色条标题按单词均衡折行(至多三行);
-%  2) 以面积最大的二维主坐标区为基准收缩其位置, 使刻度、轴标题、区外标注、图例与色条全部落在画布内;
-%     其余坐标区(边缘分布、上方子轴)及手动放置的色条与图例随之等比平移缩放, 相对版式不变;
-%  3) 绘制依赖最终版面的元素(setappdata(f, 'pf_after_fit', 函数句柄));
-%  4) 渲染检查画布四周是否仍有内容被裁切, 若有则等比扩大画布(每次 8%, 至多 6 次)。
-%  对地图、相关矩阵等手工版式, 可在作图时 setappdata(f, 'pf_nofit', true) 跳过第 2 步。
 if ~isgraphics(f); return; end
 drawnow;
 try; wrap_labels_(f); catch; end
 if ~(isappdata(f, 'pf_nofit') && getappdata(f, 'pf_nofit'))
     try; fit_main_(f); catch; end
-    try; wrap_labels_(f); catch; end                             % 收缩后按新的坐标区尺寸复核折行
+    try; wrap_labels_(f); catch; end
 end
-if isappdata(f, 'pf_after_fit')                                  % 依赖最终版面的元素(如气泡大小图例)在此绘制
+if isappdata(f, 'pf_after_fit')
     try; feval(getappdata(f, 'pf_after_fit')); drawnow; catch; end
 end
 try; grow_canvas_(f); catch; end
 end
 
-% ───────────────────────────── 1) 标题折行 ─────────────────────────────
 function wrap_labels_(f)
 fp = fig_pt_(f);
 A = findall(f, 'Type', 'axes');
@@ -42,7 +34,6 @@ drawnow;
 end
 
 function wrap_text_(h, lim)
-% 以原始单行文字为准重新折行(可重复调用)
 if isempty(h) || ~isgraphics(h); return; end
 if isappdata(h, 'pf_orig')
     s = getappdata(h, 'pf_orig'); h.String = s; drawnow;
@@ -65,7 +56,6 @@ L = max(e(3), e(4));
 end
 
 function c = split_words_(s, nl)
-% 按空格(不拆 TeX 花括号内)将字符串均衡分为 nl 行
 d = 0; cut = [];
 for i = 1:numel(s)
     if s(i) == '{'; d = d + 1; elseif s(i) == '}'; d = d - 1; elseif s(i) == ' ' && d == 0; cut(end+1) = i; end %#ok<AGROW>
@@ -85,9 +75,8 @@ if any(cellfun(@isempty, out)); return; end
 c = out;
 end
 
-% ───────────────────────────── 2) 主坐标区收缩 ─────────────────────────────
 function fit_main_(f)
-m = 0.012;                                                       % 画布边距(归一化)
+m = 0.012;
 A = findall(f, 'Type', 'axes'); main = []; best = 0;
 for i = 1:numel(A)
     ax = A(i);
@@ -108,7 +97,6 @@ end
 end
 
 function move_all_(f, main, po, pn)
-% 主坐标区 po → pn; 其余坐标区、手动色条与手动图例按同一仿射变换平移缩放
 sx = pn(3) / po(3); sy = pn(4) / po(4);
 tf = @(q) [pn(1) + (q(1) - po(1)) * sx, pn(2) + (q(2) - po(2)) * sy, q(3) * sx, q(4) * sy];
 A = findall(f, 'Type', 'axes');
@@ -130,7 +118,6 @@ main.Position = pn;
 end
 
 function [L, B, R, T] = bbox_(f, ax)
-% 主坐标区及其文字、图例、色条在画布上的外包框(归一化)
 fp = fig_pt_(f); W = fp(3); H = fp(4);
 p = ax.Position; ti = ax.TightInset;
 L = p(1) - ti(1); B = p(2) - ti(2); R = p(1) + p(3) + ti(3); T = p(2) + p(4) + ti(4);
@@ -153,7 +140,7 @@ for i = 1:numel(C)
     cb = C(i); q = cb.Position; fs = cb.FontSize;
     tl = cellstr(cb.TickLabels); nch = max([1; cellfun(@numel, tl(:))]);
     nl = 0; if ~isempty(cb.Label.String); nl = numel(cellstr(cb.Label.String)); end
-    ext = 0.55 * fs * nch + 6 + 1.25 * cb.Label.FontSize * nl;          % 刻度与标题宽度估计(磅)
+    ext = 0.55 * fs * nch + 6 + 1.25 * cb.Label.FontSize * nl;
     if q(4) >= q(3)
         L = min(L, q(1)); R = max(R, q(1) + q(3) + ext / W);
         B = min(B, q(2) - 0.6 * fs / H); T = max(T, q(2) + q(4) + 0.6 * fs / H);
@@ -164,7 +151,6 @@ for i = 1:numel(C)
 end
 end
 
-% ───────────────────────────── 3) 渲染检查 ─────────────────────────────
 function grow_canvas_(f)
 for it = 1:6
     drawnow;
@@ -175,7 +161,6 @@ for it = 1:6
 end
 end
 
-% ───────────────────────────── 工具 ─────────────────────────────
 function fp = fig_pt_(f)
 u = f.Units; f.Units = 'points'; fp = f.Position; f.Units = u;
 end

@@ -1,8 +1,4 @@
 function [S, cf] = wm_sample_generator(state, AEMF, P, demand_y, year, SKU, actual_base, A_att)
-%% 世界模型训练样本生成(阶段A) + 反事实边际价值(补齐创新二)
-%  以当年锁定状态为基线, 对7类资产逐一追加扰动ΔK, 调用一年期实际运行模拟,
-%  经资产归因得到各资产运营价值F_a, 形成(状态,容量)→价值 的转移样本。
-%  反事实边际: cf_a = [ΣF(K+ΔK_a) − ΣF(K)] / ΔK_a  (万元/单位/年)
 f = 0.10; if isfield(P,'wm_pert_frac'); f = P.wm_pert_frac; end
 Ps = P; Ps.quiet_actual = true;
 tr = task_ratio_at(year, P); mix = tr(1) + tr(2);
@@ -30,7 +26,7 @@ for a = 1:7
             if isfield(state,'rt_cum') && isfield(P,'comm_delay_base')
                 [~, Ur] = reach_potential(P);
                 base = (state.rt_cum < 0.5) & (repmat(state.z_cum(:),1,P.N_east) > 0.5);
-                [ii, jj] = find(base & (Ur > 0), 1);              % 优先: 路由可解锁B类可达
+                [ii, jj] = find(base & (Ur > 0), 1);
                 if isempty(ii); [ii, jj] = find(base, 1); end
                 if ~isempty(ii)
                     st.rt_cum(ii,jj) = 1; dK(7) = 1; ok = true;

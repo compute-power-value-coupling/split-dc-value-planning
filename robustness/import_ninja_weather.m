@@ -1,10 +1,4 @@
 function W = import_ninja_weather(rescale)
-%% 读取 weather/raw/ 下的 Renewables.ninja 逐时出力文件, 生成样本外检验用的真实气象年 weather/weather_hist.mat
-%  import_ninja_weather          % 默认按模型基准容量因子(P.CF_wind_west / P.CF_pv_west)对各枢纽整体等比缩放:
-%                                 保留真实的逐时、季节与年际波动, 多年平均水平与模型一致, 使检验只反映气象波动本身
-%  import_ninja_weather(false)   % 不缩放, 直接使用 Renewables.ninja 的容量因子
-%  处理: UTC转北京时间(+8 h, 年内循环平移); 闰年删去2月29日; 风电截断于0.85、光伏截断于0.90(与运行层一致)
-%  只保留四个枢纽、风光两类文件齐全的年份
 if nargin < 1 || isempty(rescale); rescale = true; end
 [root, pkg] = robustness_root();
 rd = fullfile(pkg, 'weather', 'raw');
@@ -51,7 +45,6 @@ end
 end
 
 function v = read_ninja_(fn)
-%% 解析 Renewables.ninja CSV(以#开头的说明行 + 表头 time,[local_time,]electricity); 返回逐时序列(UTC)
 L = splitlines(fileread(fn)); L = L(~cellfun(@isempty, strtrim(L)));
 L = L(~startsWith(strtrim(L), '#'));
 hd = strtrim(split(L{1}, ','));
@@ -68,10 +61,9 @@ if ~any(numel(v) == [8760 8784]); error('%s 行数为 %d, 应为 8760 或 8784(�
 end
 
 function x = to_local_(v, y)
-%% UTC → 北京时间(UTC+8, 年内循环平移), 闰年删去2月29日, 返回8760×1
 x = circshift(v(:), 8);
 if numel(x) == 8784
-    d0 = datenum(y, 2, 29) - datenum(y, 1, 1);           % 2月29日之前的天数
+    d0 = datenum(y, 2, 29) - datenum(y, 1, 1);
     x(d0*24 + (1:24)) = [];
 end
 end

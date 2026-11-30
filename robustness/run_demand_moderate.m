@@ -1,9 +1,4 @@
 function run_demand_moderate(schemes, level)
-%% 中速需求增长轨迹(需重新规划): 年需求增速设为基准值的80%, 与国际能源署基准情景一致
-%  run_demand_moderate                                             % 本文方法 + 传统规划基准CP + S4, 共3次15年仿真
-%  run_demand_moderate({'Proposed','CP_conventional'})             % 指定方案
-%  run_demand_moderate([], 0.8)                                    % 指定缩放系数
-%  输出: sens_replan/demand_0p80_<方案>/ (与 sensitivity/run_sensitivity_replan 同一目录规则), 中断后再次运行即续跑
 global CMP_CASE
 if nargin < 1 || isempty(schemes); schemes = {'Proposed', 'CP_conventional', 'S4_MRP'}; end
 if ischar(schemes); schemes = {schemes}; end
